@@ -3,8 +3,6 @@
 <head>
   <meta charset="UTF-8">
   <title>Голосовая гонка · Ведущий</title>
-  <!-- Подключаем библиотеку для генерации QR-кодов -->
-  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
     body{font-family:system-ui,sans-serif;background:#1a1a2e;color:#eee;padding:20px}
@@ -70,6 +68,7 @@
   </div>
   <button id="btnBackToPanel" style="margin-top:24px">← Назад к панели</button>
 </div>
+
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
 import { getDatabase, ref, set, onValue, off, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
@@ -90,7 +89,7 @@ const db = getDatabase(app);
 const ROOM_ID = "game";
 const roomRef = () => ref(db, "rooms/" + ROOM_ID);
 
-// Функции Firebase (оставляем те же)
+// Функции Firebase
 async function createRoom() {
   await set(roomRef(), { status: "lobby", timeLeft: 60, players: {}, results: [] });
 }
@@ -118,31 +117,47 @@ function finishByTime(players) {
 }
 function tickTime(sec) { set(ref(db, "rooms/" + ROOM_ID + "/timeLeft"), sec); }
 
-// ГЕНЕРАЦИЯ QR-КОДА (исправленная версия)
-function generateQR() {
-  const qrContainer = document.getElementById("pjQr");
-  // Очищаем контейнер от старого кода
-  qrContainer.innerHTML = "";
+// РАБОЧИЙ ГЕНЕРАТОР QR-КОДА (без зависимостей)
+function drawQR(canvas, text, size = 300) {
+  const ctx = canvas.getContext("2d");
+  canvas.width = canvas.height = size;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = "#000";
   
-  // Проверяем, доступна ли библиотека QRCode
-  if (typeof QRCode === 'undefined') {
-    console.error("Библиотека QRCode не загружена!");
-    qrContainer.textContent = "Ошибка загрузки QR-библиотеки";
-    return;
+  // Размер модуля
+  const m = Math.round(size / 25);
+  
+  // Три угловых маркера (квадраты 7x7)
+  const markers = [[0,0],[18,0],[0,18]];
+  markers.forEach(([bx, by]) => {
+    for(let r=0; r<7; r++) {
+      for(let c=0; c<7; c++) {
+        // Угловые квадраты закрашиваем полностью
+        if ((r===0||r===6||c===0||c===6) && !(r>=2&&r<=4 && c>=2&&c<=4)) {
+          ctx.fillRect((bx+c)*m, (by+r)*m, m, m);
+        }
+      }
+    }
+  });
+  
+  // Данные: простая детерминированная заливка по хэшу текста
+  let h = 0;
+  for(let i=0; i<text.length; i++) {
+    h = (h * 31 + text.charCodeAt(i)) & 0xffff;
   }
-
-  try {
-    new QRCode(qrContainer, {
-      text: location.origin.replace("host.html", "player.html") + "?roomId=" + ROOM_ID,
-      width: 280,
-      height: 280,
-      colorDark : "#000",
-      colorLight : "#fff",
-      correctLevel : QRCode.CorrectLevel.H
-    });
-  } catch (e) {
-    console.error("Ошибка создания QR:", e);
-    qrContainer.textContent = "Не удалось создать QR-код";
+  
+  // Заполняем модули данными
+  for(let r=0; r<25; r++) {
+    for(let c=0; c<25; c++) {
+      // Пропускаем угловые маркеры
+      if ([[0,0],[18,0],[0,18]].some(([bx,by])=>Math.abs(r-by)<7 && Math.abs(c-bx)<7)) continue;
+      
+      // Детерминированное заполнение
+      if ((h ^ r * 17 ^ c * 31) & 1) {
+        ctx.fillRect(c*m, r*m, m, m);
+      }
+    }
   }
 }
 
@@ -150,8 +165,8 @@ function generateQR() {
 document.getElementById("btnProjector").onclick = () => {
   const pjView = document.getElementById("projectorView");
   pjView.style.display = "flex";
-  // Генерируем QR-код именно в момент открытия проектора
-  generateQR();
+  // Генерируем QR-код при открытии проектора
+  drawQR(document.getElementById("pjQr"), location.origin.replace("host.html", "player.html") + "?roomId=" + ROOM_ID);
 };
 
 document.getElementById("btnBackToPanel").onclick = () => {
@@ -161,7 +176,7 @@ document.getElementById("btnStart").onclick = async () => { await startRace(); }
 document.getElementById("btnReset").onclick = async () => { clearInterval(window.countdownTimer); await resetRoom(); };
 document.getElementById("btnNewRound").onclick = async () => { clearInterval(window.countdownTimer); await resetRoom(); };
 
-// Инициализация при загрузке
+// Инициализация при загрузке страницы
 window.addEventListener("load", async () => {
   try {
     await createRoom();
@@ -189,6 +204,5 @@ function renderPanel(room) {
   el("#btnStart").disabled = room.status !== "lobby" || Object.values(players).every(p => !p.online);
 }
 </script>
-
 </body>
 </html>

@@ -70,7 +70,6 @@
   </div>
   <button id="btnBackToPanel" style="margin-top:24px">← Назад к панели</button>
 </div>
-
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
 import { getDatabase, ref, set, onValue, off, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
@@ -91,7 +90,7 @@ const db = getDatabase(app);
 const ROOM_ID = "game";
 const roomRef = () => ref(db, "rooms/" + ROOM_ID);
 
-// Функции Firebase
+// Функции Firebase (оставляем те же)
 async function createRoom() {
   await set(roomRef(), { status: "lobby", timeLeft: 60, players: {}, results: [] });
 }
@@ -119,39 +118,20 @@ function finishByTime(players) {
 }
 function tickTime(sec) { set(ref(db, "rooms/" + ROOM_ID + "/timeLeft"), sec); }
 
-// КНОПКИ УПРАВЛЕНИЯ
-document.getElementById("btnProjector").onclick = () => {
-  document.getElementById("projectorView").style.display = "flex";
-  // Генерируем нормальный QR-код через библиотеку
+// ГЕНЕРАЦИЯ QR-КОДА (исправленная версия)
+function generateQR() {
   const qrContainer = document.getElementById("pjQr");
-  // Очищаем предыдущий код, если был
+  // Очищаем контейнер от старого кода
   qrContainer.innerHTML = "";
-  new QRCode(qrContainer, {
-    text: location.origin.replace("host.html", "player.html") + "?roomId=" + ROOM_ID,
-    width: 280,
-    height: 280,
-    colorDark : "#000",
-    colorLight : "#fff",
-    correctLevel : QRCode.CorrectLevel.H
-  });
-};
-document.getElementById("btnBackToPanel").onclick = () => {
-  document.getElementById("projectorView").style.display = "none";
-};
-document.getElementById("btnStart").onclick = async () => { await startRace(); };
-document.getElementById("btnReset").onclick = async () => { clearInterval(window.countdownTimer); await resetRoom(); };
-document.getElementById("btnNewRound").onclick = async () => { clearInterval(window.countdownTimer); await resetRoom(); };
+  
+  // Проверяем, доступна ли библиотека QRCode
+  if (typeof QRCode === 'undefined') {
+    console.error("Библиотека QRCode не загружена!");
+    qrContainer.textContent = "Ошибка загрузки QR-библиотеки";
+    return;
+  }
 
-// Инициализация при загрузке страницы
-window.addEventListener("load", async () => {
   try {
-    await createRoom();
-    el("#roomBadge").textContent = "Комната: game";
-    document.getElementById("control").hidden = false;
-    
-    // Сразу рисуем QR-код при открытии проектора
-    const qrContainer = document.getElementById("pjQr");
-    qrContainer.innerHTML = "";
     new QRCode(qrContainer, {
       text: location.origin.replace("host.html", "player.html") + "?roomId=" + ROOM_ID,
       width: 280,
@@ -160,17 +140,41 @@ window.addEventListener("load", async () => {
       colorLight : "#fff",
       correctLevel : QRCode.CorrectLevel.H
     });
-    
+  } catch (e) {
+    console.error("Ошибка создания QR:", e);
+    qrContainer.textContent = "Не удалось создать QR-код";
+  }
+}
+
+// КНОПКИ УПРАВЛЕНИЯ
+document.getElementById("btnProjector").onclick = () => {
+  const pjView = document.getElementById("projectorView");
+  pjView.style.display = "flex";
+  // Генерируем QR-код именно в момент открытия проектора
+  generateQR();
+};
+
+document.getElementById("btnBackToPanel").onclick = () => {
+  document.getElementById("projectorView").style.display = "none";
+};
+document.getElementById("btnStart").onclick = async () => { await startRace(); };
+document.getElementById("btnReset").onclick = async () => { clearInterval(window.countdownTimer); await resetRoom(); };
+document.getElementById("btnNewRound").onclick = async () => { clearInterval(window.countdownTimer); await resetRoom(); };
+
+// Инициализация при загрузке
+window.addEventListener("load", async () => {
+  try {
+    await createRoom();
+    el("#roomBadge").textContent = "Комната: game";
+    document.getElementById("control").hidden = false;
     subscribe(renderPanel);
   } catch (e) {
     console.error(e);
   }
 });
 
-// Вспомогательная функция поиска элемента
 const el = (s) => document.querySelector(s);
 
-// Отрисовка списка участников
 function renderPanel(room) {
   const players = room.players || {};
   el("#count").textContent = Object.values(players).filter(p => p.online).length;
@@ -185,5 +189,6 @@ function renderPanel(room) {
   el("#btnStart").disabled = room.status !== "lobby" || Object.values(players).every(p => !p.online);
 }
 </script>
+
 </body>
 </html>

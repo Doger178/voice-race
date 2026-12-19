@@ -1,49 +1,3 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-  <title>Голосовая гонка · Игрок</title>
-  <style>
-    *{box-sizing:border-box;margin:0;padding:0}
-    body{font-family:system-ui,sans-serif;background:#1a1a2e;color:#eee;padding:24px;text-align:center}
-    .screen{padding:2rem}
-    button{font-size:1.1rem;padding:.7rem 1.8rem;border:none;border-radius:8px;cursor:pointer;background:#e94560;color:#fff;margin-top:12px}
-    input{font-size:1.2rem;padding:.7rem;border-radius:8px;border:1px solid #555;width:100%;text-align:center}
-    .err{color:#ff6b6b;margin-top:10px}
-    .meter{height:34px;background:#333;border-radius:17px;overflow:hidden;margin:22px 0}
-    #bar{height:100%;width:0%;background:linear-gradient(90deg,#4cc9f0,#e94560);transition:width .12s linear}
-    #shoutHint{font-size:1.4rem;margin:14px 0;color:#ffd60a}
-    #myPos{margin-top:10px;font-size:1.1rem;color:#aaa}
-    #podium li{font-size:1.5rem;margin:10px 0}
-  </style>
-</head>
-<body>
-
-<div id="join" class="screen">
-  <h1>Подключиться</h1>
-  <input id="nickInput" placeholder="Ваш ник" maxlength="16" autocomplete="off">
-  <button id="btnJoin">Войти</button>
-  <p id="joinErr" class="err"></p>
-</div>
-
-<div id="wait" class="screen" hidden>
-  <h2>Ожидание старта</h2>
-  <p style="margin-top:14px;color:#aaa">Смотрите на проектор и кричите по команде ведущего</p>
-</div>
-
-<div id="race" class="screen" hidden>
-  <div class="meter"><div id="bar"></div></div>
-  <div id="shoutHint">Кричи громче!</div>
-  <div id="myPos"></div>
-</div>
-
-<div id="results" class="screen" hidden>
-  <h1>РЕЗУЛЬТАТЫ</h1>
-  <ol id="podium"></ol>
-  <div id="myPlace" style="margin-top:16px;font-size:1.2rem"></div>
-</div>
-
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
 import { getDatabase, ref, set, onValue, off, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
@@ -63,11 +17,11 @@ const db = getDatabase(app);
 const params = new URLSearchParams(location.search);
 const roomId = params.get("roomId");
 if (!roomId) {
-  document.getElementById("joinErr").textContent = "Нет номера комнаты в ссылке.";
+  document.body.innerHTML = '<h1>Ошибка: нет номера комнаты в ссылке.</h1>';
   throw new Error("no roomId");
 }
 
-// Функции измерения громкости (оставляем как есть)
+// Функции измерения громкости
 async function startMicMeter(onLevel){
   let stream;
   try{
@@ -96,20 +50,70 @@ async function startMicMeter(onLevel){
   return()=>{stream.getTracks().forEach(t=>t.stop());ctx.close().catch(()=>{});};
 }
 
-// Подключение игрока
+// Обработчик кнопки
 document.getElementById("btnJoin").onclick = async () => {
-  const nick = document.getElementById("nickInput").value.trim();
-  if (!nick) { document.getElementById("joinErr").textContent = "Введите ник"; return; }
+  const nickInput = document.getElementById("nickInput");
+  const errEl = document.getElementById("joinErr");
+  const nick = nickInput.value.trim();
   
-  // Генерируем уникальный ID для этого игрока
+  if (!nick || nick.length < 1) {
+    errEl.textContent = "Введите ник";
+    return;
+  }
+  
+  // Генерируем уникальный ID игрока
   const playerId = Math.random().toString(36).substr(2, 8);
   
-  await set(ref(db, "rooms/" + roomId + "/players/" + playerId), {
-    nick,
-    online: true,
-    pos: 0,
-    lastSeen: serverTimestamp()
-  });
-  
-  // Прячем форму входа, показываем ожидание
-  document.getElementById
+  try {
+    await set(ref(db, "rooms/" + roomId + "/players/" + playerId), {
+      nick,
+      online: true,
+      pos: 0,
+      lastSeen: serverTimestamp()
+    });
+    
+    // Скрываем форму входа
+    document.getElementById("join").hidden = true;
+    document.getElementById("wait").hidden = false;
+    
+    // Слушаем состояние комнаты
+    const unsub = onValue(ref(db, "rooms/" + roomId), (snap) => {
+      const room = snap.val() || {};
+      if (room.status === "racing") {
+        document.getElementById("race").hidden = false;
+        document.getElementById("wait").hidden = true;
+        if (!window.micStopper) {
+          window.micStopper = startMicMeter((level) => {
+            document.getElementById("bar").style.width = Math.round(level * 100) + "%";
+            const cur = parseFloat(document.getElementById("myPos").dataset.pos || "0");
+            const next = Math.min(1, cur + level * 0.018);
+            document.getElementById("myPos").dataset.pos = next;
+            set(ref(db, "rooms/" + roomId + "/players/" + playerId + "/pos"), next);
+          });
+        }
+      } else if (room.status === "finished") {
+        if (window.micStopper) { window.micStopper(); window.micStopper = null; }
+        document.getElementById("race").hidden = true;
+        document.getElementById("results").hidden = false;
+        const ol = document.getElementById("podium"); ol.innerHTML = "";
+        (room.results || []).forEach(r => {
+          const li = document.createElement("li"); li.textContent = `${r.place}. ${r.nick}`;
+          ol.appendChild(li);
+        });
+        const me = (room.results || []).find(r => r.nick === nick);
+        if (me) document.getElementById("myPlace").textContent = `Ваше место: ${me.place}`;
+      }
+    });
+
+    window.addEventListener("beforeunload", () => {
+      set(ref(db, "rooms/" + roomId + "/players/" + playerId + "/online"), false);
+      unsub();
+      if (window.micStopper) window.micStopper();
+    });
+
+  } catch (e) {
+    errEl.textContent = "Ошибка подключения к базе данных";
+    console.error(e);
+  }
+};
+</script>

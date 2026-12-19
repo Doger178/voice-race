@@ -1,47 +1,41 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<title>Голосовая гонка — Ведущий</title>
-<style>
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:system-ui,sans-serif;background:#1a1a2e;color:#eee;padding:20px}
-  header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
-  button{font-size:1rem;padding:.6rem 1.4rem;margin:.4rem;border:none;border-radius:8px;cursor:pointer;background:#0f3460;color:#fff}
-  button:disabled{opacity:.4;cursor:default}
-  button.primary{background:#e94560}
-  .status{font-size:1.2rem;margin:10px 0}
-  #playerList{list-style:none;margin-top:12px}
-  #playerList li{padding:6px 10px;border-bottom:1px solid #333;display:flex;justify-content:space-between}
-  .online{color:#4cc9f0}
-  .offline{color:#888}
-  #timer{font-size:2.4rem;font-weight:700;color:#ffd60a}
-  #projectorView{position:fixed;inset:0;background:#16213e;display:none;align-items:center;justify-content:center;flex-direction:column;padding:40px}
-  canvas{background:#fff;border-radius:12px}
-  #lobbyList{list-style:none;margin-top:20px;font-size:1.3rem}
-  .lane{position:absolute;left:4%;right:10%;height:46px;margin-bottom:16px;display:flex;align-items:center}
-  .car{font-size:2.2rem;display:inline-block;transition:transform .18s linear;transform:translateX(calc(var(--x)*1%))}
-  .nick{margin-left:.7rem;font-weight:600}
-  #finishLine{position:absolute;right:5%;top:0;bottom:0;width:7px;background:repeating-linear-gradient(#e94560 0 12px,#fff 12px 24px)}
-  #raceTimer{font-size:3rem;margin-top:18px}
-  #podium li{font-size:1.5rem;margin:8px 0}
-  .podium-1{color:#ffd60a}.podium-2{color:#c0c0c0}.podium-3{color:#cd7f32}
-</style>
+  <meta charset="UTF-8">
+  <title>Голосовая гонка · Ведущий</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:system-ui,sans-serif;background:#1a1a2e;color:#eee;padding:20px}
+    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
+    button{font-size:1rem;padding:.6rem 1.4rem;margin:.4rem;border:none;border-radius:8px;cursor:pointer;background:#0f3460;color:#fff}
+    button:disabled{opacity:.4;cursor:default}
+    button.primary{background:#e94560}
+    .status{font-size:1.2rem;margin:10px 0}
+    #playerList{list-style:none;margin-top:12px}
+    #playerList li{padding:6px 10px;border-bottom:1px solid #333;display:flex;justify-content:space-between}
+    .online{color:#4cc9f0}
+    .offline{color:#888}
+    #projectorView{position:fixed;inset:0;background:#16213e;display:none;align-items:center;justify-content:center;flex-direction:column;padding:40px}
+    canvas{background:#fff;border-radius:12px}
+    #lobbyList{list-style:none;margin-top:20px;font-size:1.3rem}
+    .lane{position:absolute;left:4%;right:10%;height:46px;margin-bottom:16px;display:flex;align-items:center}
+    .car{font-size:2.2rem;display:inline-block;transition:transform .18s linear;transform:translateX(calc(var(--x)*1%))}
+    .nick{margin-left:.7rem;font-weight:600}
+    #finishLine{position:absolute;right:5%;top:0;bottom:0;width:7px;background:repeating-linear-gradient(#e94560 0 12px,#fff 12px 24px)}
+    #raceTimer{font-size:3rem;margin-top:18px}
+    #podium li{font-size:1.5rem;margin:8px 0}
+    .podium-1{color:#ffd60a}.podium-2{color:#c0c0c0}.podium-3{color:#cd7f32}
+  </style>
 </head>
 <body>
 
 <!-- ===== ПАНЕЛЬ ВЕДУЩЕГО ===== -->
 <header>
   <h1>Голосовая гонка · Ведущий</h1>
-  <span id="roomBadge">Комнаты нет</span>
+  <span id="roomBadge">Комната: game</span>
 </header>
 
-<section id="setup">
-  <button id="btnCreate" class="primary">Создать комнату</button>
-  <p>После создания нажмите «Проектор» — откроется второе окно, перетащите его на второй дисплей.</p>
-</section>
-
-<section id="control" hidden>
+<section id="control">
   <div>
     <button id="btnProjector">Проектор</button>
     <button id="btnStart" class="primary" disabled>Старт</button>
@@ -53,7 +47,7 @@
   <ul id="playerList"></ul>
 </section>
 
-<!-- ===== ВСТРОЕННЫЙ ПРОЕКТОР (то же окно, переключается по кнопке) ===== -->
+<!-- ===== ВСТРОЕННЫЙ ПРОЕКТОР ===== -->
 <div id="projectorView">
   <div id="pjLobby">
     <h1 style="font-size:2.4rem">ГОЛОСОВАЯ ГОНКА</h1>
@@ -74,11 +68,10 @@
   </div>
   <button id="btnBackToPanel" style="margin-top:24px">← Назад к панели</button>
 </div>
+
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
-import {
-  getDatabase, ref, set, onValue, off, runTransaction, serverTimestamp,
-} from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+import { getDatabase, ref, set, onValue, off, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCfASPPuHdS0giEpo4gtdJ5ROAuJNnBrgs",
@@ -130,51 +123,4 @@ function drawQR(canvas, text, size = 300) {
   ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, size, size); ctx.fillStyle = "#000";
   const m = Math.round(size / 25);
   [[0, 0], [18, 0], [0, 18]].forEach(([bx, by]) => {
-    ctx.fillRect(bx * m, by * m, 7 * m, 7 * m); ctx.clearRect((bx + 1) * m, (by + 1) * m, 5 * m, 5 * m);
-    ctx.fillRect((bx + 2) * m, (by + 2) * m, 3 * m, 3 * m);
-  });
-}
-
-// Состояние
-let players = {}, countdown = null, timeLeft = 60;
-const el = (s) => document.querySelector(s);
-const $setup = el("#setup"), $control = el("#control"), $pj = el("#projectorView");
-
-// Подписка на комнату
-function subscribe(cb) {
-  return onValue(roomRef(), (snap) => cb(snap.val() || { status: "lobby", players: {}, results: [], timeLeft: 60 }));
-}
-
-// Отрисовка панели
-function renderPanel(room) {
-  players = room.players || {};
-  el("#count").textContent = Object.values(players).filter(p => p.online).length;
-  const ul = el("#playerList"); ul.innerHTML = "";
-  Object.entries(players).forEach(([id, p]) => {
-    const li = document.createElement("li");
-    li.innerHTML = `<span>${p.nick}</span><span class="${p.online ? 'online' : 'offline'}">${p.online ? "🟢" : "⚪"}</span>`;
-    ul.appendChild(li);
-  });
-  el("#roundStatus").textContent = { lobby: "ЛОББИ", racing: "ГОНКА", finished: "ФИНИШ" }[room.status] || "ЛОББИ";
-  el("#timer").textContent = Math.max(0, Math.round(room.timeLeft || 60));
-  el("#btnStart").disabled = room.status !== "lobby" || Object.values(players).every(p => !p.online);
-
-  // Проектор
-  if (room.status === "lobby") {
-    el("#pjLobby").hidden = false; el("#pjRace").hidden = true; el("#pjResults").hidden = true;
-    const ul2 = el("#pjLobbyList"); ul2.innerHTML = "";
-    Object.values(players).filter(p => p.online).forEach(p => {
-      const li = document.createElement("li"); li.textContent = p.nick; ul2.appendChild(li);
-    });
-  } else if (room.status === "racing") {
-    el("#pjLobby").hidden = true; el("#pjRace").hidden = false; el("#pjResults").hidden = true;
-    el("#pjRaceTimer").textContent = Math.max(0, Math.round(room.timeLeft || 60));
-    const online = Object.entries(players).filter(([, p]) => p.online);
-    const wrap = el("#pjTracks");
-    if (wrap.children.length !== online.length) {
-      wrap.innerHTML = "";
-      online.forEach(([id, p]) => {
-        const lane = document.createElement("div"); lane.className = "lane"; lane.dataset.id = id;
-        lane.innerHTML = `<span class="car">🚗</span><span class="nick">${
-</body>
-</html>
+    ctx.fillRect(bx * m, by * m, 7 * m, 7 * m); ctx.clearRect((bx + 1) * m, (by

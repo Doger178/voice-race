@@ -92,45 +92,39 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 
-// Утилиты
-const uid = (n = 8) => {
-  const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let s = "";
-  for (let i = 0; i < n; i++) s += a[Math.random() * a.length | 0];
-  return s;
-};
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const roomRef = (id) => ref(db, "rooms/" + id);
+// ФИКСИРОВАННЫЙ ID КОМНАТЫ (не меняется никогда)
+const ROOM_ID = "game";
+const roomRef = () => ref(db, "rooms/" + ROOM_ID);
 
-// Функции Firebase (создание, старт, сброс)
-async function createRoom(id) {
-  await set(roomRef(id), { status: "lobby", timeLeft: 60, players: {}, results: [] });
+// Функции Firebase
+async function createRoom() {
+  await set(roomRef(), { status: "lobby", timeLeft: 60, players: {}, results: [] });
 }
-async function startRace(id) {
-  await runTransaction(roomRef(id), (r) => {
+async function startRace() {
+  await runTransaction(roomRef(), (r) => {
     if (!r) return r;
     r.status = "racing"; r.timeLeft = 60; r.results = [];
     Object.keys(r.players || {}).forEach(k => r.players[k].pos = 0);
     return r;
   });
 }
-async function resetRoom(id) {
-  await runTransaction(roomRef(id), (r) => {
+async function resetRoom() {
+  await runTransaction(roomRef(), (r) => {
     if (!r) return r;
     r.status = "lobby"; r.timeLeft = 60; r.results = [];
     Object.keys(r.players || {}).forEach(k => { r.players[k].pos = 0; r.players[k].online = false; });
     return r;
   });
 }
-function finishByTime(id, players) {
+function finishByTime(players) {
   const sorted = Object.entries(players).sort((a, b) => (b[1].pos || 0) - (a[1].pos || 0)).slice(0, 3)
     .map(([k, p], i) => ({ nick: p.nick, place: i + 1, pos: p.pos || 0 }));
-  set(ref(db, "rooms/" + id + "/results"), sorted);
-  set(ref(db, "rooms/" + id + "/status"), "finished");
+  set(ref(db, "rooms/" + ROOM_ID + "/results"), sorted);
+  set(ref(db, "rooms/" + ROOM_ID + "/status"), "finished");
 }
-function tickTime(id, sec) { set(ref(db, "rooms/" + id + "/timeLeft"), sec); }
+function tickTime(sec) { set(ref(db, "rooms/" + ROOM_ID + "/timeLeft"), sec); }
 
-// QR-код
+// QR-код (ссылка теперь всегда одна и та же)
 function drawQR(canvas, text, size = 300) {
   const ctx = canvas.getContext("2d"); canvas.width = canvas.height = size;
   ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, size, size); ctx.fillStyle = "#000";
@@ -146,15 +140,14 @@ function drawQR(canvas, text, size = 300) {
   }
 }
 
-// Состояние ведущего
-let roomId = new URLSearchParams(location.search).get("roomId");
+// Состояние
 let players = {}, countdown = null, timeLeft = 60;
 const el = (s) => document.querySelector(s);
 const $setup = el("#setup"), $control = el("#control"), $pj = el("#projectorView");
 
-// Подписка на комнату
+// Подписка
 function subscribe(cb) {
-  return onValue(roomRef(roomId), (snap) => cb(snap.val() || { status: "lobby", players: {}, results: [], timeLeft: 60 }));
+  return onValue(roomRef(), (snap) => cb(snap.val() || { status: "lobby", players: {}, results: [], timeLeft: 60 }));
 }
 
 // Отрисовка панели
@@ -215,30 +208,26 @@ function startCountdown() {
   timeLeft = 60;
   countdown = setInterval(() => {
     timeLeft--;
-    tickTime(roomId, timeLeft);
-    if (timeLeft <= 0) { clearInterval(countdown); countdown = null; finishByTime(roomId, players); }
+    tickTime(timeLeft);
+    if (timeLeft <= 0) { clearInterval(countdown); countdown = null; finishByTime(players); }
   }, 1000);
 }
 
 // Кнопки
 document.getElementById("btnCreate").onclick = async () => {
-  if (!roomId) {
-    roomId = uid();
-    history.replaceState(null, "", location.pathname + "?roomId=" + roomId);
-  }
-  await createRoom(roomId);
-  el("#roomBadge").textContent = "Комната: " + roomId;
+  await createRoom();
+  el("#roomBadge").textContent = "Комната: game";
   $setup.hidden = true; $control.hidden = false;
-  drawQR(el("#pjQr"), location.origin + location.pathname.replace("host.html", "player.html") + "?roomId=" + roomId);
+  // Ссылка для проектора теперь всегда одна и та же
+  drawQR(el("#pjQr"), location.origin.replace("host.html", "player.html") + "?roomId=game");
   subscribe(renderPanel);
 };
 
 document.getElementById("btnProjector").onclick = () => { $pj.style.display = "flex"; $control.hidden = true; };
 document.getElementById("btnBackToPanel").onclick = () => { $pj.style.display = "none"; $control.hidden = false; };
-document.getElementById("btnStart").onclick = () => startRace(roomId);
-document.getElementById("btnReset").onclick = () => { clearInterval(countdown); countdown = null; resetRoom(roomId); };
-document.getElementById("btnNewRound").onclick = () => { clearInterval(countdown); countdown = null; resetRoom(roomId); };
+document.getElementById("btnStart").onclick = startRace;
+document.getElementById("btnReset").onclick = () => { clearInterval(countdown); countdown = null; resetRoom(); };
+document.getElementById("btnNewRound").onclick = () => { clearInterval(countdown); countdown = null; resetRoom(); };
 </script>
-
 </body>
 </html>

@@ -1,22 +1,22 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Голосовая гонка · Игрок</title>
-<style>
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:system-ui,sans-serif;background:#1a1a2e;color:#eee;padding:24px;text-align:center}
-  .screen{padding:2rem}
-  button{font-size:1.1rem;padding:.7rem 1.8rem;border:none;border-radius:8px;cursor:pointer;background:#e94560;color:#fff;margin-top:12px}
-  input{font-size:1.2rem;padding:.7rem;border-radius:8px;border:1px solid #555;width:100%;text-align:center}
-  .err{color:#ff6b6b;margin-top:10px}
-  .meter{height:34px;background:#333;border-radius:17px;overflow:hidden;margin:22px 0}
-  #bar{height:100%;width:0%;background:linear-gradient(90deg,#4cc9f0,#e94560);transition:width .12s linear}
-  #shoutHint{font-size:1.4rem;margin:14px 0;color:#ffd60a}
-  #myPos{margin-top:10px;font-size:1.1rem;color:#aaa}
-  #podium li{font-size:1.5rem;margin:10px 0}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>Голосовая гонка · Игрок</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:system-ui,sans-serif;background:#1a1a2e;color:#eee;padding:24px;text-align:center}
+    .screen{padding:2rem}
+    button{font-size:1.1rem;padding:.7rem 1.8rem;border:none;border-radius:8px;cursor:pointer;background:#e94560;color:#fff;margin-top:12px}
+    input{font-size:1.2rem;padding:.7rem;border-radius:8px;border:1px solid #555;width:100%;text-align:center}
+    .err{color:#ff6b6b;margin-top:10px}
+    .meter{height:34px;background:#333;border-radius:17px;overflow:hidden;margin:22px 0}
+    #bar{height:100%;width:0%;background:linear-gradient(90deg,#4cc9f0,#e94560);transition:width .12s linear}
+    #shoutHint{font-size:1.4rem;margin:14px 0;color:#ffd60a}
+    #myPos{margin-top:10px;font-size:1.1rem;color:#aaa}
+    #podium li{font-size:1.5rem;margin:10px 0}
+  </style>
 </head>
 <body>
 
@@ -46,37 +46,28 @@
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
-import { getDatabase, ref, set, onValue, off, serverTimestamp }
-  from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+import { getDatabase, ref, set, onValue, off, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
 
-// Тот же конфиг, что в host.html
 const firebaseConfig = {
   apiKey: "AIzaSyCfASPPuHdS0giEpo4gtdJ5ROAuJNnBrgs",
   authDomain: "doger-voice.firebaseapp.com",
-  databaseURL:"https://doger-voice-default-rtdb.europe-west1.firebasedatabase.app",
+  databaseURL: "https://doger-voice-default-rtdb.europe-west1.firebasedatabase.app",
   projectId: "doger-voice",
   storageBucket: "doger-voice.firebasestorage.app",
   messagingSenderId: "683084513075",
   appId: "1:683084513075:web:039823bace890cd6350846"
 };
-const app=initializeApp(firebaseConfig);
-const db=getDatabase(app);
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
 
-const uid=(n=8)=>{const a="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";let s="";for(let i=0;i<n;i++)s+=a[Math.random()*a.length|0];return s;};
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const params = new URLSearchParams(location.search);
+const roomId = params.get("roomId");
+if (!roomId) {
+  document.getElementById("joinErr").textContent = "Нет номера комнаты в ссылке.";
+  throw new Error("no roomId");
+}
 
-const params=new URLSearchParams(location.search);
-const roomId=params.get("roomId");
-const playerId=uid();
-let stopMic=null, myPos=0;
-
-if(!roomId){document.getElementById("joinErr").textContent="Нет номера комнаты в ссылке.";throw new Error("no roomId");}
-
-// ═══════════════════════════════════════════════════════════════
-// ИЗМЕРЕНИЕ ГРОМКОСТИ (Web Audio API)
-// Звук НЕ идёт в динамики: src.connect(analyser) БЕЗ destination.
-// RMS → лог-шкала 0..1 → скользящее среднее за 250 мс.
-// ═══════════════════════════════════════════════════════════════
+// Функции измерения громкости (оставляем как есть)
 async function startMicMeter(onLevel){
   let stream;
   try{
@@ -84,21 +75,18 @@ async function startMicMeter(onLevel){
       audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}
     });
   }catch(e){document.getElementById("shoutHint").textContent="Разрешите доступ к микрофону";return null;}
-
   const ctx=new AudioContext();
   const src=ctx.createMediaStreamSource(stream);
   const analyser=ctx.createAnalyser();
   analyser.fftSize=1024;analyser.smoothingTimeConstant=0.2;
-  src.connect(analyser);            // ← НЕ подключаем к destination → эха нет
-
+  src.connect(analyser);
   const buf=new Float32Array(analyser.fftSize);
   const ring=[],WIN=16;let sum=0,idx=0,filled=0;
-
   function frame(){
     analyser.getFloatTimeDomainData(buf);
     let sq=0;for(let i=0;i<buf.length;i++)sq+=buf[i]*buf[i];
     const rms=Math.sqrt(sq/buf.length);
-    const norm=clamp(Math.log10(rms*100+1e-6)/3+0.5,0,1);
+    const norm=Math.min(1,Math.max(0,Math.log10(rms*100+1e-6)/3+0.5));
     const old=ring[idx]??0;ring[idx]=norm;sum+=norm-old;
     if(filled<WIN)filled++;idx=(idx+1)%WIN;
     onLevel(filled?sum/filled:0);
@@ -108,67 +96,20 @@ async function startMicMeter(onLevel){
   return()=>{stream.getTracks().forEach(t=>t.stop());ctx.close().catch(()=>{});};
 }
 
-// ═══════════════════════════════════════════════════════════════
-// ПОДПИСКА НА КОМНАТУ
-// ═══════════════════════════════════════════════════════════════
-const unsub=onValue(ref(db,"rooms/"+roomId),(snap)=>{
-  const room=snap.val()||{status:"lobby",players:{},results:[],timeLeft:60};
-  const me=room.players?.[playerId];
-
-  if(room.status==="lobby"||room.status==="racing"){
-    // ждём старта или уже гонка
-    if(room.status==="racing"){
-      document.getElementById("race").hidden=false;
-      document.getElementById("wait").hidden=true;
-      document.getElementById("join").hidden=true;
-      // микрофон запускаем один раз
-      if(!stopMic){
-        stopMic=startMicMeter((level)=>{
-          document.getElementById("bar").style.width=Math.round(level*100)+"%";
-          myPos=Math.min(1,myPos+level*0.018);   // интеграция по времени
-          document.getElementById("myPos").textContent="Твоя позиция: "+Math.round(myPos*100)+"%";
-          set(ref(db,"rooms/"+roomId+"/players/"+playerId+"/pos"),myPos);
-        });
-      }
-    }else{
-      document.getElementById("wait").hidden=false;
-      document.getElementById("join").hidden=true;
-    }
-  }
-  else if(room.status==="finished"){
-    if(stopMic){stopMic();stopMic=null;}
-    document.getElementById("race").hidden=true;
-    document.getElementById("results").hidden=false;
-    const ol=document.getElementById("podium");ol.innerHTML="";
-    (room.results||[]).forEach(r=>{
-      const li=document.createElement("li");
-      li.textContent=`${r.place}. ${r.nick}`;
-      ol.appendChild(li);
-    });
-    const mine=(room.results||[]).find(r=>r.nick===me?.nick);
-    if(mine)document.getElementById("myPlace").textContent="Ваше место: "+mine.place;
-    else document.getElementById("myPlace").textContent="Вы не попали в топ-3";
-  }
-});
-
-// ═══════════════════════════════════════════════════════════════
-// КНОПКА «ВОЙТИ»
-// ═══════════════════════════════════════════════════════════════
-document.getElementById("btnJoin").onclick=async()=>{
-  const nick=document.getElementById("nickInput").value.trim();
-  if(!nick){document.getElementById("joinErr").textContent="Введите ник";return;}
-  await set(ref(db,"rooms/"+roomId+"/players/"+playerId),{
-    nick,online:true,pos:0,lastSeen:serverTimestamp()
+// Подключение игрока
+document.getElementById("btnJoin").onclick = async () => {
+  const nick = document.getElementById("nickInput").value.trim();
+  if (!nick) { document.getElementById("joinErr").textContent = "Введите ник"; return; }
+  
+  // Генерируем уникальный ID для этого игрока
+  const playerId = Math.random().toString(36).substr(2, 8);
+  
+  await set(ref(db, "rooms/" + roomId + "/players/" + playerId), {
+    nick,
+    online: true,
+    pos: 0,
+    lastSeen: serverTimestamp()
   });
-  document.getElementById("join").hidden=true;
-  document.getElementById("wait").hidden=false;
-};
-
-// Уход — офлайн
-window.addEventListener("beforeunload",()=>{
-  set(ref(db,"rooms/"+roomId+"/players/"+playerId+"/online"),false);
-  unsub();if(stopMic)stopMic();
-});
-</script>
-</body>
-</html>
+  
+  // Прячем форму входа, показываем ожидание
+  document.getElementById

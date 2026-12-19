@@ -52,8 +52,8 @@
   <div id="pjLobby">
     <h1 style="font-size:2.4rem">ГОЛОСОВАЯ ГОНКА</h1>
     
-    <!-- СТАТИЧНЫЙ QR-КОД -->
-    <img alt="QR-код для входа" width="300" height="300" style="border-radius:12px;margin-bottom:12px" id="01a290ba-b0f3-75dc-add6-4167fd506b5e">
+    <!-- СТАТИЧНЫЙ QR-КОД (просто картинка) -->
+    <img src="qr.png" alt="QR-код для входа" width="300" height="300" style="border-radius:12px;margin-bottom:12px">
     
     <p style="margin-top:12px">Отсканируйте камерой телефона</p>
     <ul id="pjLobbyList"></ul>
@@ -123,6 +123,15 @@ function finishByTime(players) {
 }
 function tickTime(sec) { set(ref(db, "rooms/" + ROOM_ID + "/timeLeft"), sec); }
 
+// === ЭТА ФУНКЦИЯ БЫЛА ОТСУТСТВУЮЩЕЙ И ВЫЗЫВАЛА ОШИБКУ ===
+// Подписка на изменения в базе данных
+function subscribe(cb) {
+  return onValue(roomRef(), (snap) => {
+    const room = snap.val() || { status: "lobby", players: {}, results: [], timeLeft: 60 };
+    cb(room);
+  });
+}
+
 // КНОПКИ УПРАВЛЕНИЯ
 document.getElementById("btnProjector").onclick = () => {
   document.getElementById("projectorView").style.display = "flex";
@@ -140,6 +149,8 @@ window.addEventListener("load", async () => {
     await createRoom();
     el("#roomBadge").textContent = "Комната: game";
     document.getElementById("control").hidden = false;
+    
+    // Подключаемся к базе данных (теперь функция определена!)
     subscribe(renderPanel);
   } catch (e) {
     console.error(e);

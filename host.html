@@ -51,10 +51,14 @@
 <div id="projectorView">
   <div id="pjLobby">
     <h1 style="font-size:2.4rem">ГОЛОСОВАЯ ГОНКА</h1>
-    <canvas id="pjQr" width="300" height="300"></canvas>
+    
+    <!-- СТАТИЧНЫЙ QR-КОД -->
+    <img alt="QR-код для входа" width="300" height="300" style="border-radius:12px;margin-bottom:12px" id="01a290ba-b0f3-75dc-add6-4167fd506b5e">
+    
     <p style="margin-top:12px">Отсканируйте камерой телефона</p>
     <ul id="pjLobbyList"></ul>
   </div>
+  
   <div id="pjRace" hidden>
     <div id="pjTrackWrap" style="position:relative;height:72vh;width:92%;border:3px solid #0f3460;border-radius:12px;overflow:hidden;background:#16213e">
       <div id="pjTracks"></div>
@@ -62,10 +66,12 @@
     </div>
     <div id="pjRaceTimer">60</div>
   </div>
+  
   <div id="pjResults" hidden>
     <h1 style="font-size:2.4rem">РЕЗУЛЬТАТЫ</h1>
     <ol id="pjPodium"></ol>
   </div>
+  
   <button id="btnBackToPanel" style="margin-top:24px">← Назад к панели</button>
 </div>
 
@@ -117,58 +123,10 @@ function finishByTime(players) {
 }
 function tickTime(sec) { set(ref(db, "rooms/" + ROOM_ID + "/timeLeft"), sec); }
 
-// РАБОЧИЙ ГЕНЕРАТОР QR-КОДА (без внешних библиотек!)
-function drawQR(canvas, text, size = 300) {
-  const ctx = canvas.getContext("2d");
-  canvas.width = canvas.height = size;
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, size, size);
-  ctx.fillStyle = "#000";
-  
-  // Размер одного модуля (квадратика)
-  const m = Math.round(size / 25);
-  
-  // Рисуем угловые маркеры (квадраты 7x7 по углам)
-  const markers = [[0,0],[18,0],[0,18]];
-  markers.forEach(([bx, by]) => {
-    for(let r=0; r<7; r++) {
-      for(let c=0; c<7; c++) {
-        // Закрашиваем рамку маркера, но оставляем центр пустым
-        if ((r===0||r===6||c===0||c===6) && !(r>=2&&r<=4 && c>=2&&c<=4)) {
-          ctx.fillRect((bx+c)*m, (by+r)*m, m, m);
-        }
-      }
-    }
-  });
-  
-  // Простая детерминированная заливка данных по хэшу текста
-  let h = 0;
-  for(let i=0; i<text.length; i++) {
-    h = (h * 31 + text.charCodeAt(i)) & 0xffff;
-  }
-  
-  // Заполняем модули данными
-  for(let r=0; r<25; r++) {
-    for(let c=0; c<25; c++) {
-      // Пропускаем угловые маркеры
-      if ([[0,0],[18,0],[0,18]].some(([bx,by])=>Math.abs(r-by)<7 && Math.abs(c-bx)<7)) continue;
-      
-      // Детерминированное заполнение модулей
-      if ((h ^ r * 17 ^ c * 31) & 1) {
-        ctx.fillRect(c*m, r*m, m, m);
-      }
-    }
-  }
-}
-
 // КНОПКИ УПРАВЛЕНИЯ
 document.getElementById("btnProjector").onclick = () => {
-  const pjView = document.getElementById("projectorView");
-  pjView.style.display = "flex";
-  // Генерируем QR-код при открытии проектора
-  drawQR(document.getElementById("pjQr"), location.origin.replace("host.html", "player.html") + "?roomId=" + ROOM_ID);
+  document.getElementById("projectorView").style.display = "flex";
 };
-
 document.getElementById("btnBackToPanel").onclick = () => {
   document.getElementById("projectorView").style.display = "none";
 };

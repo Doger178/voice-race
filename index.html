@@ -92,7 +92,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 
-// ФИКСИРОВАННЫЙ ID КОМНАТЫ (не меняется никогда)
+// ФИКСИРОВАННАЯ КОМНАТА
 const ROOM_ID = "game";
 const roomRef = () => ref(db, "rooms/" + ROOM_ID);
 
@@ -124,7 +124,7 @@ function finishByTime(players) {
 }
 function tickTime(sec) { set(ref(db, "rooms/" + ROOM_ID + "/timeLeft"), sec); }
 
-// QR-код (ссылка теперь всегда одна и та же)
+// QR-код
 function drawQR(canvas, text, size = 300) {
   const ctx = canvas.getContext("2d"); canvas.width = canvas.height = size;
   ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, size, size); ctx.fillStyle = "#000";
@@ -133,11 +133,6 @@ function drawQR(canvas, text, size = 300) {
     ctx.fillRect(bx * m, by * m, 7 * m, 7 * m); ctx.clearRect((bx + 1) * m, (by + 1) * m, 5 * m, 5 * m);
     ctx.fillRect((bx + 2) * m, (by + 2) * m, 3 * m, 3 * m);
   });
-  let h = 0; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) & 0xffff;
-  for (let r = 0; r < 25; r++) for (let c = 0; c < 25; c++) {
-    if ([[0, 0], [18, 0], [0, 18]].some(([bx, by]) => Math.abs(r - by) < 7 && Math.abs(c - bx) < 7)) continue;
-    if ((h ^ r * 17 ^ c * 31) & 1) ctx.fillRect(c * m, r * m, m, m);
-  }
 }
 
 // Состояние
@@ -145,7 +140,7 @@ let players = {}, countdown = null, timeLeft = 60;
 const el = (s) => document.querySelector(s);
 const $setup = el("#setup"), $control = el("#control"), $pj = el("#projectorView");
 
-// Подписка
+// Подписка на комнату
 function subscribe(cb) {
   return onValue(roomRef(), (snap) => cb(snap.val() || { status: "lobby", players: {}, results: [], timeLeft: 60 }));
 }
@@ -180,54 +175,6 @@ function renderPanel(room) {
       wrap.innerHTML = "";
       online.forEach(([id, p]) => {
         const lane = document.createElement("div"); lane.className = "lane"; lane.dataset.id = id;
-        lane.innerHTML = `<span class="car">🚗</span><span class="nick">${p.nick}</span>`;
-        wrap.appendChild(lane);
-      });
-    }
-    online.forEach(([id, p]) => {
-      const l = wrap.querySelector(`[data-id="${id}"]`);
-      if (l) l.style.setProperty("--x", (p.pos || 0) * 100);
-    });
-    if (!countdown) startCountdown();
-  } else if (room.status === "finished") {
-    el("#pjLobby").hidden = true; el("#pjRace").hidden = true; el("#pjResults").hidden = false;
-    const ol = el("#pjPodium"); ol.innerHTML = "";
-    (room.results || []).forEach(r => {
-      const li = document.createElement("li");
-      li.textContent = `${r.place}. ${r.nick}`;
-      li.className = "podium-" + r.place;
-      ol.appendChild(li);
-    });
-    if (countdown) { clearInterval(countdown); countdown = null; }
-  }
-}
-
-// Таймер раунда
-function startCountdown() {
-  clearInterval(countdown);
-  timeLeft = 60;
-  countdown = setInterval(() => {
-    timeLeft--;
-    tickTime(timeLeft);
-    if (timeLeft <= 0) { clearInterval(countdown); countdown = null; finishByTime(players); }
-  }, 1000);
-}
-
-// Кнопки
-document.getElementById("btnCreate").onclick = async () => {
-  await createRoom();
-  el("#roomBadge").textContent = "Комната: game";
-  $setup.hidden = true; $control.hidden = false;
-  // Ссылка для проектора теперь всегда одна и та же
-  drawQR(el("#pjQr"), location.origin.replace("host.html", "player.html") + "?roomId=game");
-  subscribe(renderPanel);
-};
-
-document.getElementById("btnProjector").onclick = () => { $pj.style.display = "flex"; $control.hidden = true; };
-document.getElementById("btnBackToPanel").onclick = () => { $pj.style.display = "none"; $control.hidden = false; };
-document.getElementById("btnStart").onclick = startRace;
-document.getElementById("btnReset").onclick = () => { clearInterval(countdown); countdown = null; resetRoom(); };
-document.getElementById("btnNewRound").onclick = () => { clearInterval(countdown); countdown = null; resetRoom(); };
-</script>
+        lane.innerHTML = `<span class="car">🚗</span><span class="nick">${
 </body>
 </html>

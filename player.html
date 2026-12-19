@@ -1,3 +1,49 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Голосовая гонка · Игрок</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#1a1a2e;color:#eee;padding:24px;text-align:center}
+.screen{padding:2rem}
+button{font-size:1.1rem;padding:.7rem 1.8rem;border:none;border-radius:8px;cursor:pointer;background:#e94560;color:#fff;margin-top:12px}
+input{font-size:1.2rem;padding:.7rem;border-radius:8px;border:1px solid #555;width:100%;text-align:center}
+.err{color:#ff6b6b;margin-top:10px}
+.meter{height:34px;background:#333;border-radius:17px;overflow:hidden;margin:22px 0}
+#bar{height:100%;width:0%;background:linear-gradient(90deg,#4cc9f0,#e94560);transition:width .12s linear}
+#shoutHint{font-size:1.4rem;margin:14px 0;color:#ffd60a}
+#myPos{margin-top:10px;font-size:1.1rem;color:#aaa}
+#podium li{font-size:1.5rem;margin:10px 0}
+</style>
+</head>
+<body>
+
+<div id="join" class="screen">
+  <h1>Подключиться</h1>
+  <input id="nickInput" placeholder="Ваш ник" maxlength="16" autocomplete="off">
+  <button id="btnJoin">Войти</button>
+  <p id="joinErr" class="err"></p>
+</div>
+
+<div id="wait" class="screen" hidden>
+  <h2>Ожидание старта</h2>
+  <p style="margin-top:14px;color:#aaa">Смотрите на проектор и кричите по команде ведущего</p>
+</div>
+
+<div id="race" class="screen" hidden>
+  <div class="meter"><div id="bar"></div></div>
+  <div id="shoutHint">Кричи громче!</div>
+  <div id="myPos"></div>
+</div>
+
+<div id="results" class="screen" hidden>
+  <h1>РЕЗУЛЬТАТЫ</h1>
+  <ol id="podium"></ol>
+  <div id="myPlace" style="margin-top:16px;font-size:1.2rem"></div>
+</div>
+
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
 import { getDatabase, ref, set, onValue, off, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
@@ -21,7 +67,7 @@ if (!roomId) {
   throw new Error("no roomId");
 }
 
-// Функции измерения громкости
+// Измерение громкости
 async function startMicMeter(onLevel){
   let stream;
   try{
@@ -50,7 +96,7 @@ async function startMicMeter(onLevel){
   return()=>{stream.getTracks().forEach(t=>t.stop());ctx.close().catch(()=>{});};
 }
 
-// Обработчик кнопки
+// Кнопка входа
 document.getElementById("btnJoin").onclick = async () => {
   const nickInput = document.getElementById("nickInput");
   const errEl = document.getElementById("joinErr");
@@ -97,7 +143,8 @@ document.getElementById("btnJoin").onclick = async () => {
         document.getElementById("results").hidden = false;
         const ol = document.getElementById("podium"); ol.innerHTML = "";
         (room.results || []).forEach(r => {
-          const li = document.createElement("li"); li.textContent = `${r.place}. ${r.nick}`;
+          const li = document.createElement("li");
+          li.textContent = `${r.place}. ${r.nick}`;
           ol.appendChild(li);
         });
         const me = (room.results || []).find(r => r.nick === nick);
@@ -117,3 +164,5 @@ document.getElementById("btnJoin").onclick = async () => {
   }
 };
 </script>
+</body>
+</html>

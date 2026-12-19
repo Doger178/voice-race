@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Голосовая гонка · Ведущий</title>
+  <!-- Подключаем библиотеку для генерации QR-кодов -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
     body{font-family:system-ui,sans-serif;background:#1a1a2e;color:#eee;padding:20px}
@@ -117,10 +119,71 @@ function finishByTime(players) {
 }
 function tickTime(sec) { set(ref(db, "rooms/" + ROOM_ID + "/timeLeft"), sec); }
 
-// QR-код
-function drawQR(canvas, text, size = 300) {
-  const ctx = canvas.getContext("2d"); canvas.width = canvas.height = size;
-  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, size, size); ctx.fillStyle = "#000";
-  const m = Math.round(size / 25);
-  [[0, 0], [18, 0], [0, 18]].forEach(([bx, by]) => {
-    ctx.fillRect(bx * m, by * m, 7 * m, 7 * m); ctx.clearRect((bx + 1) * m, (by
+// КНОПКИ УПРАВЛЕНИЯ
+document.getElementById("btnProjector").onclick = () => {
+  document.getElementById("projectorView").style.display = "flex";
+  // Генерируем нормальный QR-код через библиотеку
+  const qrContainer = document.getElementById("pjQr");
+  // Очищаем предыдущий код, если был
+  qrContainer.innerHTML = "";
+  new QRCode(qrContainer, {
+    text: location.origin.replace("host.html", "player.html") + "?roomId=" + ROOM_ID,
+    width: 280,
+    height: 280,
+    colorDark : "#000",
+    colorLight : "#fff",
+    correctLevel : QRCode.CorrectLevel.H
+  });
+};
+document.getElementById("btnBackToPanel").onclick = () => {
+  document.getElementById("projectorView").style.display = "none";
+};
+document.getElementById("btnStart").onclick = async () => { await startRace(); };
+document.getElementById("btnReset").onclick = async () => { clearInterval(window.countdownTimer); await resetRoom(); };
+document.getElementById("btnNewRound").onclick = async () => { clearInterval(window.countdownTimer); await resetRoom(); };
+
+// Инициализация при загрузке страницы
+window.addEventListener("load", async () => {
+  try {
+    await createRoom();
+    el("#roomBadge").textContent = "Комната: game";
+    document.getElementById("control").hidden = false;
+    
+    // Сразу рисуем QR-код при открытии проектора
+    const qrContainer = document.getElementById("pjQr");
+    qrContainer.innerHTML = "";
+    new QRCode(qrContainer, {
+      text: location.origin.replace("host.html", "player.html") + "?roomId=" + ROOM_ID,
+      width: 280,
+      height: 280,
+      colorDark : "#000",
+      colorLight : "#fff",
+      correctLevel : QRCode.CorrectLevel.H
+    });
+    
+    subscribe(renderPanel);
+  } catch (e) {
+    console.error(e);
+  }
+});
+
+// Вспомогательная функция поиска элемента
+const el = (s) => document.querySelector(s);
+
+// Отрисовка списка участников
+function renderPanel(room) {
+  const players = room.players || {};
+  el("#count").textContent = Object.values(players).filter(p => p.online).length;
+  const ul = el("#playerList"); ul.innerHTML = "";
+  Object.entries(players).forEach(([id, p]) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span>${p.nick}</span><span class="${p.online ? 'online' : 'offline'}">${p.online ? "🟢" : "⚪"}</span>`;
+    ul.appendChild(li);
+  });
+  el("#roundStatus").textContent = { lobby: "ЛОББИ", racing: "ГОНКА", finished: "ФИНИШ" }[room.status] || "ЛОББИ";
+  el("#timer").textContent = Math.max(0, Math.round(room.timeLeft || 60));
+  el("#btnStart").disabled = room.status !== "lobby" || Object.values(players).every(p => !p.online);
+}
+</script>
+</body>
+</html>

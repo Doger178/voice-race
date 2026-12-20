@@ -198,18 +198,32 @@ async function createRoom() {
   await set(roomRef(), { status: "lobby", timeLeft: 60, players: {}, results: [] });
 }
 
-// === СТАРТ ГОНКИ ===
+// === СТАРТ ГОНКИ (ИСПРАВЛЕНО) ===
 async function startRace() {
-  await runTransaction(roomRef(), (r) => {
-    if (!r) return r;
-    r.status = "racing"; 
-    r.timeLeft = 60; 
-    r.results = [];
-    Object.keys(r.players || {}).forEach(k => {
-      if(r.players[k]) r.players[k].pos = 0;
+  try {
+    await runTransaction(roomRef(), (data) => {
+      // Если комнаты еще нет в базе, создаем её структуру
+      if (data === null) {
+        return { status: "racing", timeLeft: 60, players: {}, results: [] };
+      }
+      
+      // Меняем статус на racing
+      data.status = "racing";
+      data.timeLeft = 60;
+      data.results = [];
+      
+      // Обнуляем позиции всех игроков
+      Object.keys(data.players || {}).forEach(k => {
+        if(data.players[k]) data.players[k].pos = 0;
+      });
+      
+      return data;
     });
-    return r;
-  });
+    console.log("Гонка запущена!");
+  } catch (error) {
+    console.error("Ошибка запуска гонки:", error);
+    alert("Не удалось запустить гонку. Проверьте подключение.");
+  }
 }
 
 // === СБРОС ИГРЫ ===

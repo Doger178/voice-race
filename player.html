@@ -16,7 +16,6 @@
     #micLevel{height:10px; background:rgba(0,255,0,0.3); margin-top:20px; border-radius:5px; width:0%;}
     #status{margin-top:20px; font-size:1.2rem; min-height:30px;}
 
-    /* === Сообщение о запросе микрофона === */
     #micPermissionMsg{
       font-size:1.4rem;
       color:#ff4d4d;
@@ -24,14 +23,13 @@
       padding:16px 20px;
       margin:20px auto;
       max-width:500px;
-      background:rgba(76,201,240,.12);
-      border:2px solid rgba(76,201,240,.4);
+      background:rgba(255,77,77,.12);
+      border:2px solid rgba(255,77,77,.5);
       border-radius:12px;
       animation:pulse 1.4s infinite;
     }
     #micPermissionMsg .mic-icon{font-size:1.6em; display:block; margin-bottom:6px;}
 
-    /* === Сообщение о старте гонки === */
     #raceMsg{
       font-size:2.5rem; color:#e94560; font-weight:bold;
       margin:30px 0 10px; animation:pulse 1s infinite;
@@ -45,7 +43,6 @@
       50%      { transform: scale(1.08); }
     }
 
-    /* === Экран финиша === */
     #finishMsg h2{font-size:2.2rem; margin-bottom:10px;}
     #finishPlace{font-size:3.5rem; color:#ffd60a; font-weight:bold; margin-top:20px;}
     #finishEmoji{font-size:4rem; margin-top:15px;}
@@ -55,37 +52,31 @@
 
 <h1>Голосовая гонка</h1>
 
-<!-- ЭКРАН ВХОДА -->
 <div id="joinScreen">
   <input type="text" id="nickInput" placeholder="Ваш ник">
   <button class="primary" id="btnJoin">Войти</button>
   <p id="errorMsg" style="color:red"></p>
 </div>
 
-<!-- ЭКРАН ВЫБОРА ЭМОДЗИ -->
 <div id="emojiScreen" hidden>
   <h2>Выбери свой смайлик:</h2>
   <div id="emojiGrid" class="grid"></div>
   <button class="primary" id="btnReady">Готово!</button>
 </div>
 
-<!-- ЭКРАН ИГРЫ -->
 <div id="gameScreen" hidden>
   <h2 id="gameTitle">Ожидание старта...</h2>
 
-  <!-- Сообщение о запросе доступа к микрофону -->
   <div id="micPermissionMsg" hidden>
     <span class="mic-icon">🎤</span>
     Разрешите доступ к микрофону
   </div>
 
-  <!-- Сообщение о начале гонки -->
   <div id="raceMsg" hidden>🚀 ГОНКА НАЧАЛАСЬ!</div>
   <div id="raceSubMsg" hidden>ОРИТЕ НА ТЕЛЕФОН!</div>
 
   <div id="micLevel"></div>
 
-  <!-- Экран финиша -->
   <div id="finishMsg" hidden>
     <h2>🏁 ИГРА ОКОНЧЕНА</h2>
     <p id="finishPlace"></p>
@@ -110,6 +101,24 @@ const firebaseConfig = {
 };
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
+
+const STORAGE_KEYS = {
+  playerId: "gg_playerId",
+  nick:     "gg_nick",
+  emoji:    "gg_emoji"
+};
+
+function saveSession() {
+  if (playerId) localStorage.setItem(STORAGE_KEYS.playerId, playerId);
+  if (myNick)   localStorage.setItem(STORAGE_KEYS.nick, myNick);
+  if (myEmoji)  localStorage.setItem(STORAGE_KEYS.emoji, myEmoji);
+}
+
+function clearSession() {
+  localStorage.removeItem(STORAGE_KEYS.playerId);
+  localStorage.removeItem(STORAGE_KEYS.nick);
+  localStorage.removeItem(STORAGE_KEYS.emoji);
+}
 
 const EMOJIS = ["😀","😎","🤖","🦁","🐸","🐻","🐼","🦄","🐯","🐷","🐮","🐔","🐶","🐱","🐰","🦊","🐵","🐺","🐗","🐴","🦓","🦒","🐘","🦍","🐭","🐹","🦔","🦇","🐻‍❄️","🐨","🦥","🦦","🦨","🦘","🦡","🐁","🐀","🐿️","🐾","🦃","🕊️","🐦","🐧","🦅","🦆","🦉","🦢","🦜","🐊","🐢","🦎","🐍","🐲","🐉","🦕","🦖","🐋","🐬","🦈","🐟","🐠","🐡","🐙","🦑","🦐","🦞","🦀","🐚","🐌","🦋","🐛","🐜","🐝","🪲","🐞","🕷️","🕸️","🦂"];
 
@@ -144,6 +153,8 @@ document.getElementById("btnJoin").onclick = async () => {
     online: true
   });
 
+  saveSession();
+
   document.getElementById("joinScreen").hidden = true;
   document.getElementById("emojiScreen").hidden = false;
   generateEmojiGrid();
@@ -165,6 +176,7 @@ function selectEmoji(emoji, btnEl) {
   document.querySelectorAll(".emoji-btn").forEach(b => b.classList.remove("selected"));
   btnEl.classList.add("selected");
   myEmoji = emoji;
+  saveSession();
   set(ref(db, "rooms/game/players/" + playerId + "/emoji"), emoji);
 }
 
@@ -175,7 +187,12 @@ document.getElementById("btnReady").onclick = async () => {
   document.getElementById("emojiScreen").hidden = true;
   document.getElementById("gameScreen").hidden = false;
 
-  // ✅ Показываем «Разрешите доступ к микрофону» — но только если доступ ещё НЕ выдан
+  saveSession();
+  await requestMicAndStart();
+  listenRoomStatus();
+};
+
+async function requestMicAndStart() {
   const permMsg = document.getElementById("micPermissionMsg");
   let alreadyGranted = false;
   try {
@@ -183,13 +200,11 @@ document.getElementById("btnReady").onclick = async () => {
       const perm = await navigator.permissions.query({ name: "microphone" });
       alreadyGranted = perm.state === "granted";
     }
-  } catch (_) { /* API может быть недоступен — тогда показываем сообщение */ }
-
+  } catch (_) {}
   permMsg.hidden = alreadyGranted;
 
   startMic();
-  listenRoomStatus();
-};
+}
 
 // === ПОДПИСКА НА КОМНАТУ ===
 function listenRoomStatus() {
@@ -201,7 +216,7 @@ function listenRoomStatus() {
 
     const players = data.players || {};
 
-    // Проверка: удалили ли нас (сброс ведущим) — ДО раннего return по статусу
+    // Нас удалили (сброс ведущим) — ДО раннего return по статусу
     if (!playerId || !players[playerId]) {
       stopMic();
       document.getElementById("gameScreen").hidden = true;
@@ -209,7 +224,6 @@ function listenRoomStatus() {
       document.getElementById("errorMsg").textContent =
         "Игра сброшена ведущим. Войдите заново.";
 
-      // Сбрасываем внутренние сообщения
       document.getElementById("raceMsg").hidden = true;
       document.getElementById("raceSubMsg").hidden = true;
       document.getElementById("finishMsg").hidden = true;
@@ -220,6 +234,7 @@ function listenRoomStatus() {
       myEmoji = "";
       myNick = "";
       currentStatus = "lobby";
+      clearSession();
 
       if (statusUnsub) { statusUnsub(); statusUnsub = null; }
       return;
@@ -264,8 +279,6 @@ async function startMic() {
 
   try {
     micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-
-    // ✅ Доступ получен — скрываем сообщение
     if (permMsg) permMsg.hidden = true;
 
     audioCtx = new AudioContext();
@@ -308,6 +321,7 @@ async function startMic() {
             myEmoji = "";
             myNick = "";
             currentStatus = "lobby";
+            clearSession();
             return;
           }
 
@@ -326,7 +340,6 @@ async function startMic() {
 
   } catch (e) {
     console.error(e);
-    // ❌ Доступ не получен — сообщение ОСТАЁТСЯ на экране и подсвечивает проблему
     document.getElementById("status").textContent =
       "Ошибка доступа к микрофону. Разрешите его в настройках браузера и обновите страницу.";
     if (permMsg) permMsg.hidden = false;
@@ -343,6 +356,58 @@ function stopMic() {
   const lvl = document.getElementById("micLevel");
   if (lvl) lvl.style.width = "0%";
 }
+
+// === ВОССТАНОВЛЕНИЕ СЕССИИ ПОСЛЕ ОБНОВЛЕНИЯ ===
+async function tryResumeSession() {
+  const savedId = localStorage.getItem(STORAGE_KEYS.playerId);
+  if (!savedId) return false;
+
+  // Проверяем, что игрок ещё в Firebase
+  const snap = await new Promise((resolve) => {
+    onValue(ref(db, "rooms/game/players/" + savedId), resolve, { onlyOnce: true });
+  });
+  const p = snap.val();
+
+  // Игрока нет (сброс ведущим или удалён) — чистим и на экран входа
+  if (!p) {
+    clearSession();
+    return false;
+  }
+
+  // Восстанавливаем состояние
+  playerId = savedId;
+  myNick = p.nick || localStorage.getItem(STORAGE_KEYS.nick) || "";
+  myEmoji = p.emoji || localStorage.getItem(STORAGE_KEYS.emoji) || "";
+
+  document.getElementById("joinScreen").hidden = true;
+
+  // Эмодзи не выбран — на экран выбора
+  if (!myEmoji) {
+    document.getElementById("emojiScreen").hidden = false;
+    generateEmojiGrid();
+    return true;
+  }
+
+  // Полное восстановление — сразу в игровой экран
+  document.getElementById("gameScreen").hidden = false;
+  saveSession();
+
+  // Синхронизируем emoji в Firebase, если он был только в localStorage
+  if (p.emoji !== myEmoji) {
+    set(ref(db, "rooms/game/players/" + playerId + "/emoji"), myEmoji);
+  }
+
+  await requestMicAndStart();
+  listenRoomStatus();
+  return true;
+}
+
+window.addEventListener("load", async () => {
+  const resumed = await tryResumeSession();
+  if (resumed) {
+    console.log("[player] Сессия восстановлена после обновления");
+  }
+});
 </script>
 </body>
 </html>

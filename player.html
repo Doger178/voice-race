@@ -17,16 +17,11 @@
     #status{margin-top:20px; font-size:1.2rem; min-height:30px;}
 
     #micPermissionMsg{
-      font-size:1.4rem;
-      color:#ff4d4d;
-      font-weight:bold;
-      padding:16px 20px;
-      margin:20px auto;
-      max-width:500px;
+      font-size:1.4rem; color:#ff4d4d; font-weight:bold;
+      padding:16px 20px; margin:20px auto; max-width:500px;
       background:rgba(255,77,77,.12);
       border:2px solid rgba(255,77,77,.5);
-      border-radius:12px;
-      animation:pulse 1.4s infinite;
+      border-radius:12px; animation:pulse 1.4s infinite;
     }
     #micPermissionMsg .mic-icon{font-size:1.6em; display:block; margin-bottom:6px;}
 
@@ -41,6 +36,27 @@
     @keyframes pulse {
       0%, 100% { transform: scale(1); }
       50%      { transform: scale(1.08); }
+    }
+
+    /* === ОБРАТНЫЙ ОТСЧЁТ У ИГРОКА === */
+    #countdownMsg{
+      margin:20px auto;
+      max-width:500px;
+    }
+    #countdownLabel{
+      font-size:1.5rem; color:#ffd60a; font-weight:bold;
+      letter-spacing:3px; margin-bottom:10px;
+    }
+    #countdownNum{
+      font-size:clamp(6rem, 25vw, 10rem);
+      color:#e94560; font-weight:bold; line-height:1;
+      text-shadow:0 0 30px rgba(233,69,96,.6);
+      animation:countdownPop 1s infinite;
+    }
+    @keyframes countdownPop {
+      0%   { transform: scale(0.75); opacity:.6; }
+      30%  { transform: scale(1.15); opacity:1; }
+      100% { transform: scale(1);    opacity:.9; }
     }
 
     #finishMsg h2{font-size:2.2rem; margin-bottom:10px;}
@@ -70,6 +86,12 @@
   <div id="micPermissionMsg" hidden>
     <span class="mic-icon">🎤</span>
     Разрешите доступ к микрофону
+  </div>
+
+  <!-- ОБРАТНЫЙ ОТСЧЁТ -->
+  <div id="countdownMsg" hidden>
+    <div id="countdownLabel">ПРИГОТОВЬТЕСЬ</div>
+    <div id="countdownNum">5</div>
   </div>
 
   <div id="raceMsg" hidden>🚀 ГОНКА НАЧАЛАСЬ!</div>
@@ -206,6 +228,19 @@ async function requestMicAndStart() {
   startMic();
 }
 
+// === ОТОБРАЖЕНИЕ ЧИСЛА ОТСЧЁТА ===
+function updateCountdownDisplay(n) {
+  const el = document.getElementById("countdownNum");
+  if (!el) return;
+  const val = n > 0 ? String(n) : "GO!";
+  if (el.textContent !== val) {
+    el.textContent = val;
+    el.style.animation = "none";
+    void el.offsetHeight;
+    el.style.animation = "";
+  }
+}
+
 // === ПОДПИСКА НА КОМНАТУ ===
 function listenRoomStatus() {
   if (statusUnsub) statusUnsub();
@@ -216,7 +251,7 @@ function listenRoomStatus() {
 
     const players = data.players || {};
 
-    // Нас удалили (сброс ведущим) — ДО раннего return по статусу
+    // Нас удалили (сброс ведущим)
     if (!playerId || !players[playerId]) {
       stopMic();
       document.getElementById("gameScreen").hidden = true;
@@ -228,6 +263,7 @@ function listenRoomStatus() {
       document.getElementById("raceSubMsg").hidden = true;
       document.getElementById("finishMsg").hidden = true;
       document.getElementById("micPermissionMsg").hidden = true;
+      document.getElementById("countdownMsg").hidden = true;
       document.getElementById("gameTitle").textContent = "Ожидание старта...";
 
       playerId = null;
@@ -241,9 +277,23 @@ function listenRoomStatus() {
     }
 
     const newStatus = data.status;
+
+    // ✅ Обновляем число отсчёта каждый тик, даже если статус не изменился
+    if (newStatus === "countdown") {
+      updateCountdownDisplay(data.countdown || 0);
+    }
+
     if (newStatus === currentStatus) return;
 
-    if (newStatus === "racing") {
+    if (newStatus === "countdown") {
+      document.getElementById("countdownMsg").hidden = false;
+      document.getElementById("raceMsg").hidden = true;
+      document.getElementById("raceSubMsg").hidden = true;
+      document.getElementById("finishMsg").hidden = true;
+      document.getElementById("gameTitle").textContent = "ПРИГОТОВЬТЕСЬ!";
+      updateCountdownDisplay(data.countdown || 0);
+    } else if (newStatus === "racing") {
+      document.getElementById("countdownMsg").hidden = true;
       document.getElementById("raceMsg").hidden = false;
       document.getElementById("raceSubMsg").hidden = false;
       document.getElementById("finishMsg").hidden = true;
@@ -261,11 +311,13 @@ function listenRoomStatus() {
       document.getElementById("finishEmoji").textContent = myEmoji;
       document.getElementById("raceMsg").hidden = true;
       document.getElementById("raceSubMsg").hidden = true;
+      document.getElementById("countdownMsg").hidden = true;
       document.getElementById("gameTitle").textContent = "ФИНИШ";
     } else if (newStatus === "lobby") {
       document.getElementById("raceMsg").hidden = true;
       document.getElementById("raceSubMsg").hidden = true;
       document.getElementById("finishMsg").hidden = true;
+      document.getElementById("countdownMsg").hidden = true;
       document.getElementById("gameTitle").textContent = "Ожидание старта...";
     }
 
@@ -357,42 +409,36 @@ function stopMic() {
   if (lvl) lvl.style.width = "0%";
 }
 
-// === ВОССТАНОВЛЕНИЕ СЕССИИ ПОСЛЕ ОБНОВЛЕНИЯ ===
+// === ВОССТАНОВЛЕНИЕ СЕССИИ ===
 async function tryResumeSession() {
   const savedId = localStorage.getItem(STORAGE_KEYS.playerId);
   if (!savedId) return false;
 
-  // Проверяем, что игрок ещё в Firebase
   const snap = await new Promise((resolve) => {
     onValue(ref(db, "rooms/game/players/" + savedId), resolve, { onlyOnce: true });
   });
   const p = snap.val();
 
-  // Игрока нет (сброс ведущим или удалён) — чистим и на экран входа
   if (!p) {
     clearSession();
     return false;
   }
 
-  // Восстанавливаем состояние
   playerId = savedId;
   myNick = p.nick || localStorage.getItem(STORAGE_KEYS.nick) || "";
   myEmoji = p.emoji || localStorage.getItem(STORAGE_KEYS.emoji) || "";
 
   document.getElementById("joinScreen").hidden = true;
 
-  // Эмодзи не выбран — на экран выбора
   if (!myEmoji) {
     document.getElementById("emojiScreen").hidden = false;
     generateEmojiGrid();
     return true;
   }
 
-  // Полное восстановление — сразу в игровой экран
   document.getElementById("gameScreen").hidden = false;
   saveSession();
 
-  // Синхронизируем emoji в Firebase, если он был только в localStorage
   if (p.emoji !== myEmoji) {
     set(ref(db, "rooms/game/players/" + playerId + "/emoji"), myEmoji);
   }

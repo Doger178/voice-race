@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
-import { getDatabase, ref, set, onValue, off, runTransaction } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+import { getDatabase, ref, set, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
 
 window.addEventListener("error", (e) => {
   console.error("[host] JS error:", e.message, "→", e.filename, ":", e.lineno);
@@ -35,6 +35,7 @@ const timerEl      = el("timer");
 const playerList   = el("playerList");
 const countEl      = el("count");
 const pjLobby      = el("pjLobby");
+const pjCountdown  = el("pjCountdown");
 const pjRace       = el("pjRace");
 const pjResults    = el("pjResults");
 const qrContainer  = el("qrContainer");
@@ -46,29 +47,30 @@ const resultsPaginator = el("resultsPaginator");
 const pjLobbyList  = el("pjLobbyList");
 const projectorView = el("projectorView");
 const controlSection = el("control");
+const countdownNumber = el("countdownNumber");
 
 // === КОНСТАНТЫ ===
 const LANE_HEIGHT = 40;
-const RACE_LINE_OFFSET = 100; // px справа от финиша
+const RACE_LINE_OFFSET = 100;
 const RESULTS_PAGE_SIZE = 15;
-const RESULTS_PAGE_INTERVAL = 5000; // ms
+const RESULTS_PAGE_INTERVAL = 5000;
 const FALLBACK_TRACK_W = 1500;
 const FALLBACK_TRACK_H = 900;
+const COUNTDOWN_FROM = 5;
 
 // === СОСТОЯНИЕ ===
 let gameInterval = null;
+let countdownTimer = null;
 let isGameRunning = false;
 let currentView = "lobby";
 let currentStatus = "lobby";
 let unsub = null;
 
-// Результаты
 let allResults = [];
 let currentResultsPage = 0;
 let resultsTimer = null;
 
-// Анимация гонки
-const playerElements = new Map(); // playerId -> { lane, train, name, emoji }
+const playerElements = new Map();
 let latestRacePlayers = null;
 let raceRenderScheduled = false;
 
@@ -84,10 +86,11 @@ function declOfNum(n, forms) {
 
 // === ВИДЫ ПРОЕКТОРА ===
 function applyView() {
-  if (!pjLobby || !pjRace || !pjResults) return;
-  pjLobby.hidden   = currentView !== "lobby";
-  pjRace.hidden    = currentView !== "race";
-  pjResults.hidden = currentView !== "results";
+  if (!pjLobby || !pjCountdown || !pjRace || !pjResults) return;
+  pjLobby.hidden     = currentView !== "lobby";
+  pjCountdown.hidden = currentView !== "countdown";
+  pjRace.hidden      = currentView !== "race";
+  pjResults.hidden   = currentView !== "results";
   if (currentView === "lobby") renderQR();
 }
 
@@ -106,6 +109,19 @@ function renderQR() {
   img.style.maxHeight = "100%";
   img.style.borderRadius = "8px";
   qrContainer.appendChild(img);
+}
+
+// === ОТОБРАЖЕНИЕ ЧИСЛА ОТСЧЁТА ===
+function updateCountdownDisplay(n) {
+  if (!countdownNumber) return;
+  const val = n > 0 ? n : "GO!";
+  if (countdownNumber.textContent !== String(val)) {
+    countdownNumber.textContent = val;
+    // Перезапускаем анимацию «пульса» на каждом новом числе
+    countdownNumber.style.animation = "none";
+    void countdownNumber.offsetHeight;
+    countdownNumber.style.animation = "";
+  }
 }
 
 // === ПРИВЯЗКА КНОПОК ===
@@ -127,7 +143,6 @@ safeOnClick(btnProjector, () => {
   if (!projectorView) return;
   projectorView.style.display = "flex";
   applyView();
-  // После показа пересчитываем раскладку гонки
   if (currentView === "race" && latestRacePlayers) {
     requestAnimationFrame(() => renderRace(latestRacePlayers));
   }
@@ -142,8 +157,13 @@ safeOnClick(btnNewRound, async () => { clearGameIntervals(); await resetRoom(fal
 safeOnClick(btnStart, async () => { await startRace(); }, "Старт");
 
 // === СЛУЖЕБНОЕ ===
+function clearCountdownInterval() {
+  if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
+}
+
 function clearGameIntervals() {
   if (gameInterval) { clearInterval(gameInterval); gameInterval = null; }
+  clearCountdownInterval();
   isGameRunning = false;
 }
 
@@ -159,13 +179,28 @@ function clearResultsTimer() {
 
 // === КОМНАТА ===
 async function createRoom() {
-  await set(roomRef(), { status: "lobby", timeLeft: 60, players: {}, results: [] });
+  await set(roomRef(), {
+    status: "lobby",
+    countdown: 0,
+    timeLeft: 60,
+    players: {},
+    results: []
+  });
 }
 
+// === СТАРТ ГОНКИ → ОБРАТНЫЙ ОТСЧЁТ ===
 async function startRace() {
+  clearGameIntervals();
+  clearResultsTimer();
+  clearPlayerElements();
+
+  // 1. Ставим статус "countdown" и countdown = 5
   await runTransaction(roomRef(), (data) => {
-    if (!data) return { status: "racing", timeLeft: 60, players: {}, results: [] };
-    data.status = "racing";
+    if (!data) {
+      return { status: "countdown", countdown: COUNTDOWN_FROM, timeLeft: 60, players: {}, results: [] };
+    }
+    data.status = "countdown";
+    data.countdown = COUNTDOWN_FROM;
     data.timeLeft = 60;
     data.results = [];
     Object.keys(data.players || {}).forEach(k => {
@@ -173,20 +208,36 @@ async function startRace() {
     });
     return data;
   });
-  clearResultsTimer();
-  clearPlayerElements();
-  setView("race");
-  startGameLogic();
-  console.log("[host] Гонка запущена");
+
+  setView("countdown");
+  updateCountdownDisplay(COUNTDOWN_FROM);
+  startCountdown();
+  console.log("[host] Отсчёт запущен");
+}
+
+function startCountdown() {
+  clearCountdownInterval();
+  countdownTimer = setInterval(async () => {
+    let canceled = false;
+    await runTransaction(roomRef(), (r) => {
+      if (!r || r.status !== "countdown") { canceled = true; return r; }
+      r.countdown = Math.max(0, (r.countdown || 0) - 1);
+      if (r.countdown === 0) r.status = "racing";
+      return r;
+    });
+    if (canceled) clearCountdownInterval();
+  }, 1000);
 }
 
 async function resetRoom(clearPlayers = false) {
   clearResultsTimer();
   clearPlayerElements();
+  clearCountdownInterval();
 
   await runTransaction(roomRef(), (r) => {
-    if (!r) return { status: "lobby", timeLeft: 60, players: {}, results: [] };
+    if (!r) return { status: "lobby", countdown: 0, timeLeft: 60, players: {}, results: [] };
     r.status = "lobby";
+    r.countdown = 0;
     r.timeLeft = 60;
     r.results = [];
     if (clearPlayers) {
@@ -219,7 +270,9 @@ function renderPanel(room) {
   }
 
   if (roundStatus) {
-    roundStatus.textContent = { lobby: "ЛОББИ", racing: "ГОНКА", finished: "ФИНИШ" }[room.status] || "ЛОББИ";
+    roundStatus.textContent =
+      { lobby: "ЛОББИ", countdown: "ОТСЧЁТ", racing: "ГОНКА", finished: "ФИНИШ" }[room.status]
+      || "ЛОББИ";
   }
   if (timerEl) timerEl.textContent = Math.max(0, Math.round(room.timeLeft || 60));
 
@@ -229,10 +282,9 @@ function renderPanel(room) {
   }
 }
 
-// === ЛОББИ НА ПРОЕКТОРЕ ===
+// === ЛОББИ ===
 function renderLobbyList(players) {
   if (!pjLobbyList) return;
-
   const ready = Object.values(players || {}).filter(p => p && p.emoji && p.online);
 
   if (ready.length === 0) {
@@ -264,7 +316,6 @@ function showResults(results) {
   currentResultsPage = 0;
   clearResultsTimer();
 
-  // Пьедестал — топ-3
   podium.innerHTML = "";
   allResults.slice(0, 3).forEach((res, index) => {
     const div = document.createElement("div");
@@ -273,7 +324,6 @@ function showResults(results) {
     podium.appendChild(div);
   });
 
-  // Пагинация для всех остальных
   const rest = allResults.slice(3);
   if (rest.length > 0) {
     renderResultsPage(rest, 0);
@@ -338,7 +388,6 @@ function startGameLogic() {
   }, 1000);
 }
 
-// === ГОНКА НА ПРОЕКТОРЕ (плавная анимация) ===
 function scheduleRenderRace(players) {
   latestRacePlayers = players;
   if (raceRenderScheduled) return;
@@ -387,7 +436,6 @@ function renderRace(players) {
 
   const visibleIds = new Set(visible.map(p => p.id));
 
-  // Удаляем дорожки для тех, кто больше не в топе
   playerElements.forEach((els, id) => {
     if (!visibleIds.has(id)) {
       els.lane.remove();
@@ -397,18 +445,15 @@ function renderRace(players) {
 
   const maxLeft = Math.max(100, trackW - RACE_LINE_OFFSET);
 
-  // Обновляем/создаём дорожки
   visible.forEach((player, index) => {
     let els = playerElements.get(player.id);
     if (!els) {
       els = createLaneElements();
-      // Начальная позиция без анимации
       els.lane.style.transition = "none";
       els.train.style.transition = "none";
       els.lane.style.top = `${index * LANE_HEIGHT}px`;
       els.train.style.left = `${Math.min(player.pos || 0, 1) * maxLeft}px`;
       raceTrack.appendChild(els.lane);
-      // Возвращаем transition на следующем кадре
       requestAnimationFrame(() => {
         els.lane.style.transition = "";
         els.train.style.transition = "";
@@ -422,7 +467,6 @@ function renderRace(players) {
     els.train.style.left = `${Math.min(player.pos || 0, 1) * maxLeft}px`;
   });
 
-  // Подсказка о скрытых участниках
   if (raceHint) {
     if (hiddenCount > 0) {
       const word = declOfNum(hiddenCount, ["участник", "участника", "участников"]);
@@ -434,7 +478,6 @@ function renderRace(players) {
   }
 }
 
-// === ФИНИШ ===
 async function endGameByTime() {
   clearGameIntervals();
 
@@ -446,7 +489,6 @@ async function endGameByTime() {
       .filter(p => p && p.online)
       .sort((a, b) => (b.pos || 0) - (a.pos || 0));
 
-    // Сохраняем ВСЕХ (не slice(0,3)) — пагинация покажет остальных
     r.results = sorted.map(p => ({ nick: p.nick, emoji: p.emoji }));
     return r;
   });
@@ -466,14 +508,23 @@ window.addEventListener("load", async () => {
 
   try {
     unsub = onValue(roomRef(), (snap) => {
-      const data = snap.val() || { status: "lobby", players: {}, timeLeft: 60 };
+      const data = snap.val() || { status: "lobby", countdown: 0, players: {}, timeLeft: 60 };
       currentStatus = data.status;
 
       renderPanel(data);
 
       if (currentView === "lobby") renderLobbyList(data.players);
 
-      if (data.status === "racing") {
+      if (data.status === "countdown") {
+        if (currentView !== "countdown") setView("countdown");
+        updateCountdownDisplay(data.countdown || 0);
+        // Если ведущий обновил страницу посреди отсчёта — перезапускаем таймер
+        if (!countdownTimer && (data.countdown || 0) > 0) {
+          startCountdown();
+          console.log("[host] Отсчёт восстановлен после обновления");
+        }
+      } else if (data.status === "racing") {
+        clearCountdownInterval();
         if (!isGameRunning) startGameLogic();
         if (currentView !== "race") setView("race");
         scheduleRenderRace(data.players);

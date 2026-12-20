@@ -376,7 +376,7 @@ async function startMic() {
             clearSession();
             return;
           }
-
+// Слишком легко (многие доезжают за 30 с) → верните 0.02 или поставьте 0.025.Слишком сложно (никто не доезжает) → 0.04 или 0.05.Хочется честный финиш для всех, кто громко говорит → 0.05.
           const currentPos = p.pos || 0;
           const newPos = Math.min(currentPos + level * 0.03, 1);
 

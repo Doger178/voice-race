@@ -50,12 +50,12 @@
 <!-- ===== ВСТРОЕННЫЙ ПРОЕКТОР ===== -->
 <div id="projectorView">
   <div id="pjLobby">
-    <h1 style="font-size:2.4rem">ГОЛОСОВАЯ ГОНКА</h1>
+    <h1 style="font-size:2.4rem; margin-bottom: 30px;">ГОЛОСОВАЯ ГОНКА</h1>
     
-    <!-- СТАТИЧНЫЙ QR-КОД (работает мгновенно) -->
-    <img alt="QR-код для входа" width="300" height="300" style="border-radius:12px;margin-bottom:12px" id="01a290cd-92e0-7c3a-835d-fdbad1044fc9">
+    <!-- СТАТИЧНЫЙ QR-КОД (работает мгновенно, без ошибок) -->
+    <img alt="QR-код для входа" width="300" height="300" style="border-radius:12px;margin-bottom:20px;box-shadow:0 0 10px rgba(0,0,0,0.5)" id="01a290d0-e2fa-7843-b06c-ecdb0409e0b7">
     
-    <p style="margin-top:12px">Отсканируйте камерой телефона</p>
+    <p style="font-size:1.2rem; color:#aaa;">Отсканируйте камерой телефона</p>
     <ul id="pjLobbyList"></ul>
   </div>
   
@@ -68,11 +68,11 @@
   </div>
   
   <div id="pjResults" hidden>
-    <h1 style="font-size:2.4rem">РЕЗУЛЬТАТЫ</h1>
+    <h1 style="font-size:2.4rem; margin-bottom: 20px;">РЕЗУЛЬТАТЫ</h1>
     <ol id="pjPodium"></ol>
   </div>
   
-  <button id="btnBackToPanel" style="margin-top:24px">← Назад к панели</button>
+  <button id="btnBackToPanel" style="margin-top:24px; padding:10px 20px;">← Назад к панели</button>
 </div>
 
 <script type="module">
@@ -123,14 +123,6 @@ function finishByTime(players) {
 }
 function tickTime(sec) { set(ref(db, "rooms/" + ROOM_ID + "/timeLeft"), sec); }
 
-// Подписка на изменения в базе данных
-function subscribe(cb) {
-  return onValue(roomRef(), (snap) => {
-    const room = snap.val() || { status: "lobby", players: {}, results: [], timeLeft: 60 };
-    cb(room);
-  });
-}
-
 // КНОПКИ УПРАВЛЕНИЯ
 document.getElementById("btnProjector").onclick = () => {
   document.getElementById("projectorView").style.display = "flex";
@@ -149,8 +141,12 @@ window.addEventListener("load", async () => {
     el("#roomBadge").textContent = "Комната: game";
     document.getElementById("control").hidden = false;
     
-    // Подключаемся к базе данных
-    subscribe(renderPanel);
+    // Подключаемся к базе данных и обновляем список игроков
+    const unsub = onValue(roomRef(), (snap) => {
+      const room = snap.val() || { status: "lobby", players: {}, results: [], timeLeft: 60 };
+      renderPanel(room);
+    });
+    window.unsubscribe = unsub;
   } catch (e) {
     console.error(e);
   }
@@ -161,7 +157,8 @@ const el = (s) => document.querySelector(s);
 function renderPanel(room) {
   const players = room.players || {};
   el("#count").textContent = Object.values(players).filter(p => p.online).length;
-  const ul = el("#playerList"); ul.innerHTML = "";
+  const ul = el("#playerList"); 
+  ul.innerHTML = "";
   Object.entries(players).forEach(([id, p]) => {
     const li = document.createElement("li");
     li.innerHTML = `<span>${p.nick}</span><span class="${p.online ? 'online' : 'offline'}">${p.online ? "🟢" : "⚪"}</span>`;

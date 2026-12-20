@@ -6,6 +6,7 @@
   <title>Голосовая гонка · Игрок</title>
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
+    [hidden]{display:none !important}
     body{font-family:Arial,sans-serif;background:#1a1a2e;color:#eee;text-align:center;padding:20px}
     input{width:80%; padding:15px; margin-bottom:15px; border:none; border-radius:10px; font-size:1.2rem;}
     button{padding:.7rem 1.5rem; border:none; border-radius:8px; cursor:pointer; font-weight:bold; font-size:1.1rem;}
@@ -38,7 +39,21 @@
       50%      { transform: scale(1.08); }
     }
 
-    /* === ОБРАТНЫЙ ОТСЧЁТ У ИГРОКА === */
+    /* === Таймер гонки у игрока === */
+    #raceTimer{
+      position:fixed;
+      top:8px; left:50%; transform:translateX(-50%);
+      font-size:1.1rem; font-weight:bold;
+      color:#ffd60a;
+      background:rgba(0,0,0,.75);
+      padding:3px 14px;
+      border-radius:20px;
+      letter-spacing:2px;
+      z-index:100;
+      pointer-events:none;
+    }
+
+    /* === Обратный отсчёт у игрока === */
     #countdownMsg{
       margin:20px auto;
       max-width:500px;
@@ -59,8 +74,10 @@
       100% { transform: scale(1);    opacity:.9; }
     }
 
+    /* === Экран финиша === */
     #finishMsg h2{font-size:2.2rem; margin-bottom:10px;}
-    #finishPlace{font-size:3.5rem; color:#ffd60a; font-weight:bold; margin-top:20px;}
+    #finishNick{font-size:2rem; color:#4cc9f0; font-weight:bold; margin-bottom:5px;}
+    #finishPlace{font-size:3.5rem; color:#ffd60a; font-weight:bold; margin-top:10px;}
     #finishEmoji{font-size:4rem; margin-top:15px;}
   </style>
 </head>
@@ -81,6 +98,7 @@
 </div>
 
 <div id="gameScreen" hidden>
+  <div id="raceTimer" hidden>60</div>
   <h2 id="gameTitle">Ожидание старта...</h2>
 
   <div id="micPermissionMsg" hidden>
@@ -88,7 +106,6 @@
     Разрешите доступ к микрофону
   </div>
 
-  <!-- ОБРАТНЫЙ ОТСЧЁТ -->
   <div id="countdownMsg" hidden>
     <div id="countdownLabel">ПРИГОТОВЬТЕСЬ</div>
     <div id="countdownNum">5</div>
@@ -101,6 +118,7 @@
 
   <div id="finishMsg" hidden>
     <h2>🏁 ИГРА ОКОНЧЕНА</h2>
+    <p id="finishNick"></p>
     <p id="finishPlace"></p>
     <p id="finishEmoji"></p>
   </div>
@@ -251,6 +269,17 @@ function listenRoomStatus() {
 
     const players = data.players || {};
 
+    // === Таймер гонки ===
+    const raceTimerEl = document.getElementById("raceTimer");
+    if (raceTimerEl) {
+      if (data.status === "racing") {
+        raceTimerEl.hidden = false;
+        raceTimerEl.textContent = Math.max(0, Math.round(data.timeLeft || 60));
+      } else {
+        raceTimerEl.hidden = true;
+      }
+    }
+
     // Нас удалили (сброс ведущим)
     if (!playerId || !players[playerId]) {
       stopMic();
@@ -278,7 +307,6 @@ function listenRoomStatus() {
 
     const newStatus = data.status;
 
-    // ✅ Обновляем число отсчёта каждый тик, даже если статус не изменился
     if (newStatus === "countdown") {
       updateCountdownDisplay(data.countdown || 0);
     }
@@ -306,9 +334,13 @@ function listenRoomStatus() {
       const myIndex = sorted.findIndex(([k]) => k === playerId);
       const place = myIndex >= 0 ? myIndex + 1 : "-";
 
-      document.getElementById("finishMsg").hidden = false;
+      const myData = players[playerId];
+      const displayNick = myData && myData.nick ? myData.nick : (myNick || "Игрок");
+
+      document.getElementById("finishNick").textContent = displayNick;
       document.getElementById("finishPlace").textContent = `Ваше место: ${place}`;
       document.getElementById("finishEmoji").textContent = myEmoji;
+      document.getElementById("finishMsg").hidden = false;
       document.getElementById("raceMsg").hidden = true;
       document.getElementById("raceSubMsg").hidden = true;
       document.getElementById("countdownMsg").hidden = true;
@@ -376,7 +408,7 @@ async function startMic() {
             clearSession();
             return;
           }
-// Слишком легко (многие доезжают за 30 с) → верните 0.02 или поставьте 0.025.Слишком сложно (никто не доезжает) → 0.04 или 0.05.Хочется честный финиш для всех, кто громко говорит → 0.05.
+
           const currentPos = p.pos || 0;
           const newPos = Math.min(currentPos + level * 0.03, 1);
 

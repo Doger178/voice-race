@@ -1,5 +1,82 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Голосовая гонка · Игрок</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:Arial,sans-serif;background:#1a1a2e;color:#eee;text-align:center;padding:20px}
+    input{width:80%; padding:15px; margin-bottom:15px; border:none; border-radius:10px; font-size:1.2rem;}
+    button{padding:.7rem 1.5rem; border:none; border-radius:8px; cursor:pointer; font-weight:bold; font-size:1.1rem;}
+    .primary{background:#e94560; color:white;}
+    .grid{display:grid; grid-template-columns:repeat(8, 1fr); gap:10px; max-width:600px; margin:20px auto;}
+    .emoji-btn{font-size:3rem; padding:20px; border:none; border-radius:15px; cursor:pointer; transition:transform .2s; background:rgba(255,255,255,0.1);}
+    .emoji-btn.selected{border:4px solid #e94560; transform:scale(1.1);}
+    #micLevel{height:10px; background:rgba(0,255,0,0.3); margin-top:20px; border-radius:5px; width:0%;}
+    #status{margin-top:20px; font-size:1.2rem; min-height:30px;}
+
+    /* Сообщение о старте гонки */
+    #raceMsg{
+      font-size:2.5rem; color:#e94560; font-weight:bold;
+      margin:30px 0 10px; animation:pulse 1s infinite;
+    }
+    #raceSubMsg{
+      font-size:1.8rem; color:#ffd60a; font-weight:bold;
+      margin-bottom:20px;
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50%      { transform: scale(1.08); }
+    }
+
+    /* Экран финиша */
+    #finishMsg h2{font-size:2.2rem; margin-bottom:10px;}
+    #finishPlace{font-size:3.5rem; color:#ffd60a; font-weight:bold; margin-top:20px;}
+    #finishEmoji{font-size:4rem; margin-top:15px;}
+  </style>
+</head>
+<body>
+
+<h1>Голосовая гонка</h1>
+
+<!-- ЭКРАН ВХОДА -->
+<div id="joinScreen">
+  <input type="text" id="nickInput" placeholder="Ваш ник">
+  <button class="primary" id="btnJoin">Войти</button>
+  <p id="errorMsg" style="color:red"></p>
+</div>
+
+<!-- ЭКРАН ВЫБОРА ЭМОДЗИ -->
+<div id="emojiScreen" hidden>
+  <h2>Выбери свой смайлик:</h2>
+  <div id="emojiGrid" class="grid"></div>
+  <button class="primary" id="btnReady">Готово!</button>
+</div>
+
+<!-- ЭКРАН ИГРЫ -->
+<div id="gameScreen" hidden>
+  <h2 id="gameTitle">Ожидание старта...</h2>
+
+  <!-- Сообщение о начале гонки -->
+  <div id="raceMsg" hidden>🚀 ГОНКА НАЧАЛАСЬ!</div>
+  <div id="raceSubMsg" hidden>ОРИТЕ НА ТЕЛЕФОН!</div>
+
+  <div id="micLevel"></div>
+
+  <!-- Экран финиша -->
+  <div id="finishMsg" hidden>
+    <h2>🏁 ИГРА ОКОНЧЕНА</h2>
+    <p id="finishPlace"></p>
+    <p id="finishEmoji"></p>
+  </div>
+
+  <p id="status"></p>
+</div>
+
+<script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
-import { getDatabase, ref, set, onValue, off, runTransaction } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCfASPPuHdS0giEpo4gtdJ5ROAuJNnBrgs",
@@ -13,304 +90,187 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 
-// ФИКСИРОВАННАЯ КОМНАТА
-const ROOM_ID = "game";
-const roomRef = () => ref(db, "rooms/" + ROOM_ID);
+const EMOJIS = ["😀","😎","🤖","🦁","🐸","🐻","🐼","🦄","🐯","🐷","🐮","🐔","🐶","🐱","🐰","🦊","🐵","🐺","🐗","🐴","🦓","🦒","🐘","🦍","🐭","🐹","🦔","🦇","🐻‍❄️","🐨","🦥","🦦","🦨","🦘","🦡","🐁","🐀","🐿️","🐾","🦃","🕊️","🐦","🐧","🦅","🦆","🦉","🦢","🦜","🐊","🐢","🦎","🐍","🐲","🐉","🦕","🦖","🐋","🐬","🦈","🐟","🐠","🐡","🐙","🦑","🦐","🦞","🦀","🐚","🐌","🦋","🐛","🐜","🐝","🪲","🐞","🕷️","🕸️","🦂"];
 
-// === ССЫЛКИ НА ЭЛЕМЕНТЫ ===
-const el = (id) => document.getElementById(id);
-const btnProjector = el("btnProjector");
-const btnStart = el("btnStart");
-const btnReset = el("btnReset");
-const btnNewRound = el("btnNewRound");
-const roomBadge = el("roomBadge");
-const roundStatus = el("roundStatus");
-const timerEl = el("timer");
-const playerList = el("playerList");
-const countEl = el("count");
-const pjLobby = el("pjLobby");
-const pjRace = el("pjRace");
-const pjResults = el("pjResults");
-const qrContainer = el("qrContainer");
-const raceTrack = el("raceTrack");
-const podium = el("podium");
+let playerId = null;
+let myEmoji = "";
+let myNick = "";
+let updateInterval = null;
+let micStream = null;
+let audioCtx = null;
+let currentStatus = "lobby";
+let statusUnsub = null;
 
-// === ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ИГРЫ ===
-let gameInterval = null;
-let isGameRunning = false;
+const roomRef = ref(db, "rooms/game");
 
-// === УПРАВЛЕНИЕ ВИДАМИ ПРОЕКТОРА ===
-let currentView = "lobby"; // "lobby" | "race" | "results"
-
-function applyView() {
-  pjLobby.hidden   = currentView !== "lobby";
-  pjRace.hidden    = currentView !== "race";
-  pjResults.hidden = currentView !== "results";
-  if (currentView === "lobby") renderQR();
-}
-
-function setView(view) {
-  currentView = view;
-  applyView();
-}
-
-function renderQR() {
-  // Не пересоздаём картинку, если она уже есть
-  if (qrContainer.querySelector("img")) return;
-  qrContainer.innerHTML = "";
-  const img = document.createElement("img");
-  img.src = "qr.png"; // файл qr.png должен лежать рядом с host.html
-  img.alt = "QR-код для входа";
-  img.style.maxWidth = "100%";
-  img.style.maxHeight = "100%";
-  img.style.borderRadius = "8px";
-  qrContainer.appendChild(img);
-}
-
-// === КНОПКИ УПРАВЛЕНИЯ ===
-btnProjector.onclick = () => {
-  document.getElementById("projectorView").style.display = "flex";
-  applyView(); // показываем актуальный вид: лобби / гонка / результаты
-};
-
-// Обрабатываем ВСЕ кнопки "Назад" (их две — в лобби и в результатах)
-document.querySelectorAll(".btnBackToPanel").forEach(btn => {
-  btn.onclick = () => {
-    document.getElementById("projectorView").style.display = "none";
-  };
-});
-
-// Сброс — полностью очищает список участников
-btnReset.onclick = async () => {
-  clearGameIntervals();
-  await resetRoom(true);
-};
-
-// Новый раунд — оставляет участников, обнуляет позиции
-btnNewRound.onclick = async () => {
-  clearGameIntervals();
-  await resetRoom(false);
-};
-
-btnStart.onclick = async () => { await startRace(); };
-
-// === СЛУЖЕБНОЕ ===
-function clearGameIntervals() {
-  if (gameInterval) {
-    clearInterval(gameInterval);
-    gameInterval = null;
+// === ЭТАП 1: ВХОД ===
+document.getElementById("btnJoin").onclick = async () => {
+  const nick = document.getElementById("nickInput").value.trim();
+  if (!nick) {
+    document.getElementById("errorMsg").textContent = "Введите ник";
+    return;
   }
-  isGameRunning = false;
-}
+  document.getElementById("errorMsg").textContent = "";
 
-// === СОЗДАНИЕ КОМНАТЫ ===
-async function createRoom() {
-  await set(roomRef(), {
-    status: "lobby",
-    timeLeft: 60,
-    players: {},
-    results: []
+  playerId = Math.random().toString(36).substr(2, 8);
+  myNick = nick;
+
+  await set(ref(db, "rooms/game/players/" + playerId), {
+    nick: nick,
+    emoji: "",
+    pos: 0,
+    online: true
+  });
+
+  document.getElementById("joinScreen").hidden = true;
+  document.getElementById("emojiScreen").hidden = false;
+  generateEmojiGrid();
+};
+
+function generateEmojiGrid() {
+  const grid = document.getElementById("emojiGrid");
+  grid.innerHTML = "";
+  EMOJIS.forEach(emoji => {
+    const btn = document.createElement("button");
+    btn.className = "emoji-btn";
+    btn.textContent = emoji;
+    btn.onclick = (e) => selectEmoji(emoji, e.currentTarget);
+    grid.appendChild(btn);
   });
 }
 
-// === СТАРТ ГОНКИ ===
-async function startRace() {
+function selectEmoji(emoji, btnEl) {
+  document.querySelectorAll(".emoji-btn").forEach(b => b.classList.remove("selected"));
+  btnEl.classList.add("selected");
+  myEmoji = emoji;
+  set(ref(db, "rooms/game/players/" + playerId + "/emoji"), emoji);
+}
+
+document.getElementById("btnReady").onclick = () => {
+  if (!myEmoji) { alert("Выбери смайлик!"); return; }
+  document.getElementById("emojiScreen").hidden = true;
+  document.getElementById("gameScreen").hidden = false;
+  startMic();
+  listenRoomStatus();
+};
+
+// === ПОДПИСКА НА СТАТУС КОМНАТЫ ===
+function listenRoomStatus() {
+  if (statusUnsub) statusUnsub();
+
+  statusUnsub = onValue(roomRef, (snap) => {
+    const data = snap.val();
+    if (!data) return;
+
+    const newStatus = data.status;
+    if (newStatus === currentStatus) return;
+
+    if (newStatus === "racing") {
+      // 🚀 Гонка началась
+      document.getElementById("raceMsg").hidden = false;
+      document.getElementById("raceSubMsg").hidden = false;
+      document.getElementById("finishMsg").hidden = true;
+      document.getElementById("gameTitle").textContent = "ГОНКА!";
+    } else if (newStatus === "finished") {
+      // 🏁 Игра окончена — считаем место игрока
+      const players = data.players || {};
+      const sorted = Object.entries(players)
+        .filter(([k, p]) => p && p.emoji && p.online)
+        .sort((a, b) => ((b[1].pos || 0) - (a[1].pos || 0)));
+
+      const myIndex = sorted.findIndex(([k]) => k === playerId);
+      const place = myIndex >= 0 ? myIndex + 1 : "-";
+
+      document.getElementById("finishMsg").hidden = false;
+      document.getElementById("finishPlace").textContent = `Ваше место: ${place}`;
+      document.getElementById("finishEmoji").textContent = myEmoji;
+      document.getElementById("raceMsg").hidden = true;
+      document.getElementById("raceSubMsg").hidden = true;
+      document.getElementById("gameTitle").textContent = "ФИНИШ";
+    } else if (newStatus === "lobby") {
+      // Сброс / новый раунд
+      document.getElementById("raceMsg").hidden = true;
+      document.getElementById("raceSubMsg").hidden = true;
+      document.getElementById("finishMsg").hidden = true;
+      document.getElementById("gameTitle").textContent = "Ожидание старта...";
+    }
+
+    currentStatus = newStatus;
+  });
+}
+
+// === ЭТАП 2: МИКРОФОН ===
+async function startMic() {
   try {
-    await runTransaction(roomRef(), (data) => {
-      if (!data) {
-        return { status: "racing", timeLeft: 60, players: {}, results: [] };
-      }
-      data.status = "racing";
-      data.timeLeft = 60;
-      data.results = [];
-      Object.keys(data.players || {}).forEach(k => {
-        if (data.players[k]) data.players[k].pos = 0;
-      });
-      return data;
-    });
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioCtx = new AudioContext();
+    const analyser = audioCtx.createAnalyser();
+    const source = audioCtx.createMediaStreamSource(micStream);
+    source.connect(analyser);
 
-    // ✅ Переключаем проектор на вид гонки
-    setView("race");
-    startGameLogic();
-    console.log("Гонка запущена!");
-  } catch (error) {
-    console.error("Ошибка запуска гонки:", error);
-    alert("Не удалось запустить гонку.");
+    analyser.fftSize = 256;
+    const bufferLength = analyser.frequencyBinCount;
+    const dataArray = new Uint8Array(bufferLength);
+
+    let tick = 0;
+    updateInterval = setInterval(() => {
+      analyser.getByteTimeDomainData(dataArray);
+
+      let sum = 0;
+      for (let i = 0; i < bufferLength; i++) sum += Math.abs(dataArray[i] - 128);
+      const level = (sum / bufferLength) / 128;
+
+      document.getElementById("micLevel").style.width = (level * 100) + "%";
+
+      tick++;
+      if (tick >= 10) {
+        tick = 0;
+
+        // ✅ Обновляем позицию ТОЛЬКО во время гонки
+        if (currentStatus !== "racing") return;
+
+        onValue(ref(db, "rooms/game/players/" + playerId), (snap) => {
+          const p = snap.val();
+
+          // Нас удалили (ведущий нажал «Сброс»)
+          if (!p) {
+            stopMic();
+            document.getElementById("gameScreen").hidden = true;
+            document.getElementById("joinScreen").hidden = false;
+            document.getElementById("errorMsg").textContent = "Игра сброшена ведущим. Войдите заново.";
+            playerId = null;
+            myEmoji = "";
+            myNick = "";
+            currentStatus = "lobby";
+            return;
+          }
+
+          const currentPos = p.pos || 0;
+          const newPos = Math.min(currentPos + level * 0.02, 1);
+
+          set(ref(db, "rooms/game/players/" + playerId), {
+            nick: p.nick,
+            emoji: myEmoji,
+            pos: newPos,
+            online: true
+          });
+        }, { onlyOnce: true });
+      }
+    }, 100);
+
+  } catch (e) {
+    console.error(e);
+    document.getElementById("status").textContent = "Ошибка доступа к микрофону";
   }
 }
 
-// === СБРОС ИГРЫ ===
-// clearPlayers = true  → «Сброс»: удаляем всех игроков
-// clearPlayers = false → «Новый раунд»: оставляем игроков, сбрасываем позиции
-async function resetRoom(clearPlayers = false) {
-  await runTransaction(roomRef(), (r) => {
-    if (!r) {
-      return { status: "lobby", timeLeft: 60, players: {}, results: [] };
-    }
-
-    r.status = "lobby";
-    r.timeLeft = 60;
-    r.results = [];
-
-    if (clearPlayers) {
-      // ✅ Полностью очищаем список участников
-      r.players = {};
-    } else {
-      Object.keys(r.players || {}).forEach(k => {
-        if (r.players[k]) {
-          r.players[k].pos = 0;
-          r.players[k].online = true;
-        }
-      });
-    }
-    return r;
-  });
-
-  setView("lobby");
+function stopMic() {
+  if (updateInterval) { clearInterval(updateInterval); updateInterval = null; }
+  if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+  if (audioCtx) { audioCtx.close(); audioCtx = null; }
+  const lvl = document.getElementById("micLevel");
+  if (lvl) lvl.style.width = "0%";
 }
-
-// === ОТОБРАЖЕНИЕ ИГРОКОВ НА ГЛАВНОЙ ПАНЕЛИ ===
-function renderPanel(room) {
-  const players = room.players || {};
-
-  countEl.textContent = Object.values(players).filter(p => p && p.online).length;
-
-  playerList.innerHTML = "";
-  Object.entries(players).forEach(([id, p]) => {
-    if (!p) return;
-    const li = document.createElement("li");
-    li.innerHTML = `<span>${p.nick}</span><span class="${p.online ? 'online' : 'offline'}">${p.online ? "🟢" : "⚪"}</span>`;
-    playerList.appendChild(li);
-  });
-
-  roundStatus.textContent = { lobby: "ЛОББИ", racing: "ГОНКА", finished: "ФИНИШ" }[room.status] || "ЛОББИ";
-  timerEl.textContent = Math.max(0, Math.round(room.timeLeft || 60));
-
-  // Разблокировка кнопки «Старт»: есть хотя бы один готовый игрок
-  const hasReadyPlayers = Object.values(players).some(p => p && p.emoji && p.online !== false);
-  btnStart.disabled = room.status !== "lobby" || !hasReadyPlayers;
-}
-
-// === ПОКАЗ РЕЗУЛЬТАТОВ ===
-function showResults(results) {
-  setView("results");
-
-  podium.innerHTML = "";
-  (results || []).slice(0, 3).forEach((res, index) => {
-    const div = document.createElement("div");
-    div.className = `place place-${index + 1}`;
-    div.innerHTML = `<span>${index + 1}. ${res.nick} ${res.emoji}</span>`;
-    podium.appendChild(div);
-  });
-}
-
-// === ЛОГИКА ГОНКИ ===
-function startGameLogic() {
-  if (isGameRunning) return; // защита от двойного запуска
-  isGameRunning = true;
-
-  let elapsed = 0;
-
-  gameInterval = setInterval(() => {
-    elapsed++;
-
-    runTransaction(roomRef(), (r) => {
-      if (!r) return r;
-      r.timeLeft = Math.max(0, 60 - elapsed);
-      return r;
-    });
-
-    if (elapsed >= 60) {
-      endGameByTime();
-    }
-  }, 1000);
-}
-
-// === ПЕРЕРИСОВКА ГОНКИ НА ПРОЕКТОРЕ ===
-function renderRace(players) {
-  // Очищаем трек перед перерисовкой
-  raceTrack.innerHTML = '<div id="finishLine"></div>';
-
-  // Сортируем: сначала те, кто ближе к финишу
-  const sortedPlayers = Object.values(players || {})
-    .filter(p => p && p.online && p.emoji)
-    .sort((a, b) => (b.pos || 0) - (a.pos || 0));
-
-  const laneHeight = 45; // Высота одной полосы
-
-  sortedPlayers.forEach((player, index) => {
-    const lane = document.createElement("div");
-    lane.className = "lane";
-    lane.style.top = `${index * laneHeight}px`;
-
-    const train = document.createElement("div");
-    train.className = "player-train";
-
-    const nameSpan = document.createElement("span");
-    nameSpan.className = "player-name";
-    nameSpan.textContent = player.nick;
-
-    const emojiSpan = document.createElement("span");
-    emojiSpan.className = "player-emoji";
-    emojiSpan.textContent = player.emoji;
-
-    train.appendChild(nameSpan);
-    train.appendChild(emojiSpan);
-    lane.appendChild(train);
-    raceTrack.appendChild(lane);
-
-    // ДВИЖЕНИЕ ТОЛЬКО СЛЕВА НАПРАВО
-    const progressX = Math.min(player.pos || 0, 1) * 1500;
-    train.style.left = `${progressX}px`;
-  });
-}
-
-// === ЗАВЕРШЕНИЕ ИГРЫ ===
-async function endGameByTime() {
-  clearGameIntervals();
-
-  await runTransaction(roomRef(), (r) => {
-    if (!r) return r;
-    r.status = "finished";
-
-    const sorted = Object.values(r.players || {})
-      .filter(p => p && p.online)
-      .sort((a, b) => (b.pos || 0) - (a.pos || 0))
-      .slice(0, 3);
-
-    r.results = sorted.map(p => ({ nick: p.nick, emoji: p.emoji }));
-    return r;
-  });
-}
-
-// === ПОДПИСКА НА БАЗУ ДАННЫХ ===
-let unsub = null;
-
-window.addEventListener("load", async () => {
-  await createRoom();
-  roomBadge.textContent = "Комната: game";
-  document.getElementById("control").hidden = false;
-
-  unsub = onValue(roomRef(), (snap) => {
-    const data = snap.val() || { status: "lobby", players: {}, timeLeft: 60 };
-
-    renderPanel(data);
-
-    if (data.status === "racing") {
-      if (!isGameRunning) startGameLogic();
-      if (currentView !== "race") setView("race");
-      renderRace(data.players);
-    } else if (data.status === "finished") {
-      clearGameIntervals();
-      showResults(data.results);
-    } else if (data.status === "lobby") {
-      if (currentView !== "lobby") setView("lobby");
-    }
-  });
-});
-
-// === ЧИСТКА ПРИ ЗАКРЫТИИ ===
-window.addEventListener("beforeunload", () => {
-  if (unsub) off(unsub);
-  clearGameIntervals();
-});
+</script>
+</body>
+</html>

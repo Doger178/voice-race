@@ -13,7 +13,7 @@
     .grid{display:grid; grid-template-columns:repeat(8, 1fr); gap:10px; max-width:600px; margin:20px auto;}
     .emoji-btn{font-size:3rem; padding:20px; border:none; border-radius:15px; cursor:pointer; transition:transform .2s; background:rgba(255,255,255,0.1);}
     .emoji-btn.selected{border:4px solid #e94560; transform:scale(1.1);}
-    #micLevel{height:10px; background:rgba(0,255,0,0.3); margin-top:20px; border-radius:5px;}
+    #micLevel{height:10px; background:rgba(0,255,0,0.3); margin-top:20px; border-radius:5px; width:0%;}
     #status{margin-top:20px; font-size:1.2rem; min-height:30px;}
   </style>
 </head>
@@ -41,7 +41,7 @@
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
-import { getDatabase, ref, set, onValue, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCfASPPuHdS0giEpo4gtdJ5ROAuJNnBrgs",
@@ -55,34 +55,32 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 
-// СПИСОК ЭМОДЗИ ДЛЯ ВЫБОРА
-const EMOJIS = ["😀","😎","🤖","🦁","🐸","🐻","🐼","🦄","🐯","🐷","🐮","🐔","🐶","🐱","🐰","🦊","🐵","🐺","🐗","🐴","🦓","🦒","🐘","🦍","🐭","🐹","🐰","🦔","🦇","🐻‍❄️","🐨","🐼","🦥","🦦","🦨","🦘","🦡","🐁","🐀","🐿️","🦔","🐾","🦃","🕊️","🐦","🐧","🦅","🦆","🦉","🦢","🦜","🐸","🐊","🐢","🦎","🐍","🐲","🐉","🦕","🦖","🐋","🐬","🦈","🐟","🐠","🐡","🐙","🦑","🦐","🦞","🦀","🐚","🐌","🦋","🐛","🐜","🐝","🪲","🐞","🕷️","🕸️","🦂"];
+const EMOJIS = ["😀","😎","🤖","🦁","🐸","🐻","🐼","🦄","🐯","🐷","🐮","🐔","🐶","🐱","🐰","🦊","🐵","🐺","🐗","🐴","🦓","🦒","🐘","🦍","🐭","🐹","🦔","🦇","🐻‍❄️","🐨","🦥","🦦","🦨","🦘","🦡","🐁","🐀","🐿️","🐾","🦃","🕊️","🐦","🐧","🦅","🦆","🦉","🦢","🦜","🐊","🐢","🦎","🐍","🐲","🐉","🦕","🦖","🐋","🐬","🦈","🐟","🐠","🐡","🐙","🦑","🦐","🦞","🦀","🐚","🐌","🦋","🐛","🐜","🐝","🪲","🐞","🕷️","🕸️","🦂"];
 
 let playerId = null;
 let myEmoji = "";
-let isGameRunning = false;
 let updateInterval = null;
+let micStream = null;
+let audioCtx = null;
 
 // === ЭТАП 1: ВХОД ===
 document.getElementById("btnJoin").onclick = async () => {
-  const nickInput = document.getElementById("nickInput");
-  const nick = nickInput.value.trim();
-  if (!nick) { 
-    document.getElementById("errorMsg").textContent = "Введите ник"; 
-    return; 
+  const nick = document.getElementById("nickInput").value.trim();
+  if (!nick) {
+    document.getElementById("errorMsg").textContent = "Введите ник";
+    return;
   }
-  
-  // Генерируем уникальный ID для этого игрока
+  document.getElementById("errorMsg").textContent = "";
+
   playerId = Math.random().toString(36).substr(2, 8);
-  
+
   await set(ref(db, "rooms/game/players/" + playerId), {
     nick: nick,
     emoji: "",
     pos: 0,
-    online: true,
-    lastSeen: serverTimestamp()
+    online: true
   });
-  
+
   document.getElementById("joinScreen").hidden = true;
   document.getElementById("emojiScreen").hidden = false;
   generateEmojiGrid(nick);
@@ -95,17 +93,15 @@ function generateEmojiGrid(nick) {
     const btn = document.createElement("button");
     btn.className = "emoji-btn";
     btn.textContent = emoji;
-    btn.onclick = () => selectEmoji(emoji, nick);
+    btn.onclick = (e) => selectEmoji(emoji, e.currentTarget);
     grid.appendChild(btn);
   });
 }
 
-function selectEmoji(emoji, nick) {
+function selectEmoji(emoji, btnEl) {
   document.querySelectorAll(".emoji-btn").forEach(b => b.classList.remove("selected"));
-  event.target.classList.add("selected");
+  btnEl.classList.add("selected");
   myEmoji = emoji;
-  
-  // Сохраняем выбранный эмодзи в базу данных
   set(ref(db, "rooms/game/players/" + playerId + "/emoji"), emoji);
 }
 
@@ -119,59 +115,69 @@ document.getElementById("btnReady").onclick = () => {
 // === ЭТАП 2: МИКРОФОН И ГОНКА ===
 async function startMic() {
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const audioCtx = new AudioContext();
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioCtx = new AudioContext();
     const analyser = audioCtx.createAnalyser();
-    const source = audioCtx.createMediaStreamSource(stream);
+    const source = audioCtx.createMediaStreamSource(micStream);
     source.connect(analyser);
-    
+
     analyser.fftSize = 256;
     const bufferLength = analyser.frequencyBinCount;
     const dataArray = new Uint8Array(bufferLength);
-    
-    let elapsed = 0;
+
+    let tick = 0;
     updateInterval = setInterval(() => {
       analyser.getByteTimeDomainData(dataArray);
-      
+
       let sum = 0;
-      for(let i=0; i<bufferLength; i++) {
-        sum += Math.abs(dataArray[i] - 128);
-      }
-      const avg = sum / bufferLength;
-      const level = avg / 128; // Громкость от 0 до 1
-      
-      // Обновляем полоску громкости на экране игрока
+      for (let i = 0; i < bufferLength; i++) sum += Math.abs(dataArray[i] - 128);
+      const level = (sum / bufferLength) / 128;
+
       document.getElementById("micLevel").style.width = (level * 100) + "%";
-      
-      // Отправляем позицию в базу раз в секунду
-      elapsed++;
-      if (elapsed >= 10) { // Примерно раз в секунду (интервал таймера 100мс)
-        elapsed = 0;
-        
-        // Читаем текущую позицию из базы или берем 0
+
+      tick++;
+      if (tick >= 10) {
+        tick = 0;
+
         onValue(ref(db, "rooms/game/players/" + playerId), (snap) => {
           const p = snap.val();
-          const currentPos = p ? p.pos : 0;
-          
-          // Увеличиваем позицию пропорционально громкости
-          const newPos = Math.min(currentPos + level * 0.02, 1); // Максимальная позиция = 1 (финиш)
-          
-          // ОБНОВЛЯЕМ ВСЕ ПОЛЯ ИГРОКА, ВКЛЮЧАЯ СТАТУС ОНЛАЙН!
+
+          // ✅ Нас удалили (ведущий нажал «Сброс») — выходим на экран входа
+          if (!p) {
+            stopMic();
+            document.getElementById("gameScreen").hidden = true;
+            document.getElementById("joinScreen").hidden = false;
+            document.getElementById("errorMsg").textContent = "Игра сброшена ведущим. Войдите заново.";
+            playerId = null;
+            myEmoji = "";
+            return;
+          }
+
+          const currentPos = p.pos || 0;
+          const newPos = Math.min(currentPos + level * 0.02, 1);
+
           set(ref(db, "rooms/game/players/" + playerId), {
-            nick: p ? p.nick : "Игрок",
+            nick: p.nick,
             emoji: myEmoji,
             pos: newPos,
-            online: true // <-- ВАЖНО: Отправляем статус онлайн, чтобы ведущий разблокировал кнопку Старт
+            online: true
           });
         }, { onlyOnce: true });
       }
-      
     }, 100);
-    
-  } catch(e) {
+
+  } catch (e) {
     console.error(e);
     document.getElementById("status").textContent = "Ошибка доступа к микрофону";
   }
+}
+
+function stopMic() {
+  if (updateInterval) { clearInterval(updateInterval); updateInterval = null; }
+  if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+  if (audioCtx) { audioCtx.close(); audioCtx = null; }
+  const lvl = document.getElementById("micLevel");
+  if (lvl) lvl.style.width = "0%";
 }
 </script>
 </body>

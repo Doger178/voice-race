@@ -28,11 +28,6 @@
     }
     #pjLobby, #pjRace, #pjResults{text-align:center; width:100%; max-width:1600px;}
     
-    /* Экран выбора смайликов игроком */
-    #emojiGrid{display:grid; grid-template-columns:repeat(8, 1fr); gap:10px; margin:20px auto; max-width:600px;}
-    .emoji-btn{font-size:2rem; padding:15px; border:none; border-radius:12px; cursor:pointer; transition:transform .2s; background:rgba(255,255,255,0.1);}
-    .emoji-btn.selected{border:3px solid #e94560; transform:scale(1.1);}
-    
     /* === ГОНКА НА ПРОЕКТОРЕ === */
     #raceTrack{
       position:relative; width:100%; height:90vh; 
@@ -102,9 +97,11 @@
   <!-- ЛОББИ -->
   <div id="pjLobby">
     <h1 style="font-size:2.8rem;">ГОЛОСОВАЯ ГОНКА</h1>
-    <p style="font-size:1.3rem; color:#aaa;">Ожидание игроков...</p>
-    <div id="emojiGrid"></div>
-    <p style="margin-top:20px; font-size:1.2rem; color:#aaa;">Отсканируйте камерой телефона</p>
+    <!-- КОНТЕЙНЕР ДЛЯ QR-КОДА -->
+    <div id="qrContainer" style="margin: 30px auto; width: 300px; height: 300px; display: flex; align-items: center; justify-content: center; background: white; border-radius: 12px; overflow: hidden;">
+      <!-- Сюда скрипт вставит картинку -->
+    </div>
+    <p style="font-size:1.3rem; color:#aaa;">Отсканируйте камерой телефона</p>
     <ul id="pjLobbyList"></ul>
   </div>
   
@@ -127,7 +124,8 @@
     <button id="btnBackToPanel">← Назад к панели</button>
   </div>
 </div>
-  <script type="module">
+
+<script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
 import { getDatabase, ref, set, onValue, off, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
 
@@ -161,13 +159,10 @@ const countEl = el("count");
 const pjLobby = el("pjLobby");
 const pjRace = el("pjRace");
 const pjResults = el("pjResults");
-const emojiGrid = el("emojiGrid");
+const qrContainer = el("qrContainer"); // Контейнер для QR-кода
 const pjLobbyList = el("pjLobbyList");
 const raceTrack = el("raceTrack");
 const podium = el("podium");
-
-// === СПИСОК ЭМОДЗИ ДЛЯ ВЫБОРА ===
-const EMOJIS = ["😀","😎","🤖","🦁","🐸","🐻","🐼","🦄","🐯","🐷","🐮","🐔","🐶","🐱","🐰","🦊","🐵","🐺","🐗","🐴","🦓","🦒","🐘","🦍","🐘","🦛","🐭","🐹","🐰","🦔","🦇","🐻‍❄️","🐨","🐼","🦥","🦦","🦨","🦘","🦡","🐁","🐀","🐿️","🦔","🐾","🦃","🕊️","🐦","🐧","🦅","🦆","🦉","🦢","🦜","🐸","🐊","🐢","🦎","🐍","🐲","🐉","🦕","🦖","🐋","🐬","🦈","🐟","🐠","🐡","🐙","🦑","🦐","🦞","🦀","🐚","🐌","🦋","🐛","🐜","🐝","🪲","🐞","🕷️","🕸️","🦂","🐢","🐍","🦎","🦖","🦕","🐳","🐋","🐬","🦈","🐟","🐠","🐡","🐙","🦑","🦐","🦞","🦀","🐚","🐌","🦋","🐛","🐜","🐝","🪲","🐞","🕷️","🕸️","🦂"];
 
 // === ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ИГРЫ ===
 let gameInterval = null;
@@ -245,31 +240,24 @@ function renderPanel(room) {
   btnStart.disabled = room.status !== "lobby" || Object.values(players).every(p => !p.online);
 }
 
-// === ГЕНЕРАЦИЯ СЕТКИ ЭМОДЗИ ДЛЯ ЛОББИ ===
-function generateEmojiGrid() {
-  emojiGrid.innerHTML = "";
-  EMOJIS.forEach(emoji => {
-    const btn = document.createElement("button");
-    btn.className = "emoji-btn";
-    btn.textContent = emoji;
-    btn.title = emoji;
-    btn.onclick = () => selectEmoji(emoji);
-    emojiGrid.appendChild(btn);
-  });
-}
-
-// Выбор смайлика игроком
-function selectEmoji(emoji) {
-  // Логика отправки выбранного эмодзи в базу данных будет в файле игрока
-  // Здесь мы просто обновляем UI ведущего, если нужно
-  alert("Выбран смайлик: " + emoji);
-}
-
-// === ПОКАЗ ЛОББИ НА ПРОЕКТОРЕ ===
+// === ПОКАЗ ЛОББИ НА ПРОЕКТОРЕ (С QR-КОДОМ) ===
 function showLobby() {
   pjLobby.hidden = false;
   pjRace.hidden = true;
   pjResults.hidden = true;
+
+  // Очищаем контейнер
+  qrContainer.innerHTML = "";
+  
+  // Создаем картинку QR-кода
+  const img = document.createElement("img");
+  img.src = "qr.png"; // ВАЖНО: файл qr.png должен лежать в той же папке!
+  img.alt = "QR-код для входа";
+  img.style.maxWidth = "100%";
+  img.style.maxHeight = "100%";
+  img.style.borderRadius = "8px";
+  
+  qrContainer.appendChild(img);
 }
 
 // === ПОКАЗ РЕЗУЛЬТАТОВ ===
@@ -292,7 +280,7 @@ function startGameLogic() {
   isGameRunning = true;
   let elapsed = 0;
   
-  // Таймер гонки (60 секунд или пока все не финишируют)
+  // Таймер гонки (60 секунд)
   gameInterval = setInterval(() => {
     elapsed++;
     runTransaction(roomRef(), (r) => {
@@ -307,14 +295,12 @@ function startGameLogic() {
     }
   }, 1000);
   
-  // Обновление позиций игроков раз в секунду (чтобы база не лагала)
+  // Обновление позиций игроков раз в секунду
   updateInterval = setInterval(() => {
     runTransaction(roomRef(), (r) => {
       if (!r || r.status !== "racing") return r;
-      
       // Здесь логика обновления позиции должна приходить от самих игроков
       // Ведущий только читает данные и рисует их на проекторе
-      // Мы просто триггерим перерисовку
       return r;
     });
   }, 1000);
@@ -405,4 +391,3 @@ window.addEventListener("beforeunload", () => {
 </script>
 </body>
 </html>
-   

@@ -96,6 +96,7 @@ let statusUnsub = null;
 
 const roomRef = ref(db, "rooms/game");
 
+// === ЭТАП 1: ВХОД ===
 document.getElementById("btnJoin").onclick = async () => {
   const nick = document.getElementById("nickInput").value.trim();
   if (!nick) {
@@ -106,6 +107,7 @@ document.getElementById("btnJoin").onclick = async () => {
 
   playerId = Math.random().toString(36).substr(2, 8);
   myNick = nick;
+  myEmoji = "";
 
   await set(ref(db, "rooms/game/players/" + playerId), {
     nick: nick,
@@ -146,12 +148,39 @@ document.getElementById("btnReady").onclick = () => {
   listenRoomStatus();
 };
 
+// === ПОДПИСКА НА КОМНАТУ ===
 function listenRoomStatus() {
   if (statusUnsub) statusUnsub();
 
   statusUnsub = onValue(roomRef, (snap) => {
     const data = snap.val();
     if (!data) return;
+
+    const players = data.players || {};
+
+    // ✅ ГЛАВНОЕ ИСПРАВЛЕНИЕ:
+    // Проверяем, что мы ещё в списке участников — ДО любых ранних return.
+    // Срабатывает, даже если статус не изменился (lobby → lobby после сброса).
+    if (!playerId || !players[playerId]) {
+      stopMic();
+      document.getElementById("gameScreen").hidden = true;
+      document.getElementById("joinScreen").hidden = false;
+      document.getElementById("errorMsg").textContent =
+        "Игра сброшена ведущим. Войдите заново.";
+      // Сбрасываем внутренние сообщения, чтобы при следующем входе не мелькали
+      document.getElementById("raceMsg").hidden = true;
+      document.getElementById("raceSubMsg").hidden = true;
+      document.getElementById("finishMsg").hidden = true;
+      document.getElementById("gameTitle").textContent = "Ожидание старта...";
+
+      playerId = null;
+      myEmoji = "";
+      myNick = "";
+      currentStatus = "lobby";
+
+      if (statusUnsub) { statusUnsub(); statusUnsub = null; }
+      return;
+    }
 
     const newStatus = data.status;
     if (newStatus === currentStatus) return;
@@ -162,7 +191,6 @@ function listenRoomStatus() {
       document.getElementById("finishMsg").hidden = true;
       document.getElementById("gameTitle").textContent = "ГОНКА!";
     } else if (newStatus === "finished") {
-      const players = data.players || {};
       const sorted = Object.entries(players)
         .filter(([k, p]) => p && p.emoji && p.online)
         .sort((a, b) => ((b[1].pos || 0) - (a[1].pos || 0)));
@@ -187,6 +215,7 @@ function listenRoomStatus() {
   });
 }
 
+// === ЭТАП 2: МИКРОФОН ===
 async function startMic() {
   try {
     micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -201,6 +230,9 @@ async function startMic() {
 
     let tick = 0;
     updateInterval = setInterval(() => {
+      // ✅ Защита от гонки: если микрофон уже остановлен — выходим
+      if (!playerId || !audioCtx || audioCtx.state === "closed") return;
+
       analyser.getByteTimeDomainData(dataArray);
 
       let sum = 0;
@@ -219,10 +251,12 @@ async function startMic() {
           const p = snap.val();
 
           if (!p) {
+            // Дополнительная страховка (основной путь — в listenRoomStatus)
             stopMic();
             document.getElementById("gameScreen").hidden = true;
             document.getElementById("joinScreen").hidden = false;
-            document.getElementById("errorMsg").textContent = "Игра сброшена ведущим. Войдите заново.";
+            document.getElementById("errorMsg").textContent =
+              "Игра сброшена ведущим. Войдите заново.";
             playerId = null;
             myEmoji = "";
             myNick = "";
@@ -252,7 +286,10 @@ async function startMic() {
 function stopMic() {
   if (updateInterval) { clearInterval(updateInterval); updateInterval = null; }
   if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
-  if (audioCtx) { audioCtx.close(); audioCtx = null; }
+  if (audioCtx && audioCtx.state !== "closed") {
+    try { audioCtx.close(); } catch (_) {}
+  }
+  audioCtx = null;
   const lvl = document.getElementById("micLevel");
   if (lvl) lvl.style.width = "0%";
 }

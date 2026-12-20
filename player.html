@@ -378,7 +378,7 @@ async function startMic() {
           }
 
           const currentPos = p.pos || 0;
-          const newPos = Math.min(currentPos + level * 0.02, 1);
+          const newPos = Math.min(currentPos + level * 0.03, 1);
 
           set(ref(db, "rooms/game/players/" + playerId), {
             nick: p.nick,

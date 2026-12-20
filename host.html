@@ -238,7 +238,9 @@ function renderPanel(room) {
   });
   roundStatus.textContent = { lobby: "ЛОББИ", racing: "ГОНКА", finished: "ФИНИШ" }[room.status] || "ЛОББИ";
   timerEl.textContent = Math.max(0, Math.round(room.timeLeft || 60));
-  btnStart.disabled = room.status !== "lobby" || Object.values(players).every(p => !p.online);
+  // Кнопка активна, если статус лобби И есть хотя бы один игрок с выбранным смайликом
+const hasReadyPlayers = Object.values(players || {}).some(p => p.emoji && p.online !== false);
+btnStart.disabled = room.status !== "lobby" || !hasReadyPlayers;
 }
 
 // === ПОКАЗ ЛОББИ НА ПРОЕКТОРЕ (С QR-КОДОМ) ===

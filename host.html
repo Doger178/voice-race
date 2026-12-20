@@ -5,78 +5,129 @@
   <title>Голосовая гонка · Ведущий</title>
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
-    body{font-family:system-ui,sans-serif;background:#1a1a2e;color:#eee;padding:20px}
+    body{font-family:Arial,sans-serif;background:#1a1a2e;color:#eee;padding:20px}
+    
+    /* === ГЛАВНАЯ ПАНЕЛЬ === */
     header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
-    button{font-size:1rem;padding:.6rem 1.4rem;margin:.4rem;border:none;border-radius:8px;cursor:pointer;background:#0f3460;color:#fff}
-    button:disabled{opacity:.4;cursor:default}
-    button.primary{background:#e94560}
-    .status{font-size:1.2rem;margin:10px 0}
-    #playerList{list-style:none;margin-top:12px}
-    #playerList li{padding:6px 10px;border-bottom:1px solid #333;display:flex;justify-content:space-between}
-    .online{color:#4cc9f0}
-    .offline{color:#888}
-    #projectorView{position:fixed;inset:0;background:#16213e;display:none;align-items:center;justify-content:center;flex-direction:column;padding:40px}
-    canvas{background:#fff;border-radius:12px}
-    #lobbyList{list-style:none;margin-top:20px;font-size:1.3rem}
-    .lane{position:absolute;left:4%;right:10%;height:46px;margin-bottom:16px;display:flex;align-items:center}
-    .car{font-size:2.2rem;display:inline-block;transition:transform .18s linear;transform:translateX(calc(var(--x)*1%))}
-    .nick{margin-left:.7rem;font-weight:600}
-    #finishLine{position:absolute;right:5%;top:0;bottom:0;width:7px;background:repeating-linear-gradient(#e94560 0 12px,#fff 12px 24px)}
-    #raceTimer{font-size:3rem;margin-top:18px}
-    #podium li{font-size:1.5rem;margin:8px 0}
-    .podium-1{color:#ffd60a}.podium-2{color:#c0c0c0}.podium-3{color:#cd7f32}
+    h1{font-size:2rem; margin:0;}
+    #control{margin-top:15px; display:flex; gap:10px; flex-wrap:wrap;}
+    button{padding:.6rem 1.4rem; border:none; border-radius:8px; cursor:pointer; font-weight:bold;}
+    .primary{background:#e94560; color:white;}
+    .secondary{background:#0f3460; color:white;}
+    .status{margin-top:10px; font-size:1.3rem;}
+    #playerList{list-style:none; margin-top:15px; max-height:300px; overflow-y:auto; background:rgba(0,0,0,0.2); padding:10px; border-radius:8px;}
+    #playerList li{padding:8px 12px; border-bottom:1px solid #333; display:flex; align-items:center; gap:10px;}
+    .online{color:#4cc9f0;} .offline{color:#888;}
+    
+    /* === ПРОЕКТОР === */
+    #projectorView{
+      position:fixed; inset:0; 
+      background:linear-gradient(135deg, #0d1b2a 0%, #1b263b 100%);
+      display:none; align-items:center; justify-content:center; 
+      flex-direction:column; padding:40px; z-index:1000;
+    }
+    #pjLobby, #pjRace, #pjResults{text-align:center; width:100%; max-width:1600px;}
+    
+    /* Экран выбора смайликов игроком */
+    #emojiGrid{display:grid; grid-template-columns:repeat(8, 1fr); gap:10px; margin:20px auto; max-width:600px;}
+    .emoji-btn{font-size:2rem; padding:15px; border:none; border-radius:12px; cursor:pointer; transition:transform .2s; background:rgba(255,255,255,0.1);}
+    .emoji-btn.selected{border:3px solid #e94560; transform:scale(1.1);}
+    
+    /* === ГОНКА НА ПРОЕКТОРЕ === */
+    #raceTrack{
+      position:relative; width:100%; height:90vh; 
+      border:2px solid #4a4a4a; border-radius:12px; 
+      overflow:hidden; background:#111;
+      margin-top:20px;
+    }
+    .lane{
+      position:absolute; left:0; right:0; height:45px; 
+      display:flex; align-items:center; padding-left:20px;
+      border-bottom:1px solid rgba(255,255,255,0.1);
+    }
+    /* Формат отображения: Имя -> Смайлик */
+    .player-train{
+      display:flex; align-items:center; gap:8px;
+      position:relative;
+    }
+    .player-name{
+      background:rgba(255,255,255,0.15); 
+      color:white; padding:4px 10px; border-radius:15px; 
+      font-weight:bold; font-size:1rem; min-width:80px; text-align:center;
+    }
+    .player-emoji{
+      font-size:2rem; width:40px; height:40px; display:flex; align-items:center; justify-content:center;
+    }
+    #finishLine{
+      position:absolute; right:0; top:0; bottom:0; width:4px; background:#ffd60a;
+    }
+    #pjResults h1{font-size:3rem; margin-bottom:20px;}
+    #podium{display:flex; justify-content:center; gap:40px; margin-top:30px;}
+    .place{text-align:center;}
+    .place-1{font-size:3rem; color:#ffd60a;}
+    .place-2{font-size:2.2rem; color:#c0c0c0;}
+    .place-3{font-size:1.8rem; color:#cd7f32;}
+    .place span{display:block; font-size:0.8em; opacity:0.8;}
+    
+    /* Кнопка возврата */
+    #btnBackToPanel{
+      margin-top:30px; padding:12px 30px; font-size:1.1rem;
+      background:#4a4a4a; color:white; border:none; border-radius:8px; cursor:pointer;
+    }
   </style>
 </head>
 <body>
 
-<!-- ===== ПАНЕЛЬ ВЕДУЩЕГО ===== -->
+<!-- ===== ПАНЕЛЬ УПРАВЛЕНИЯ ===== -->
 <header>
-  <h1>Г1олосовая гонка · Ведущий</h1>
+  <h1>Голосовая гонка · Ведущий</h1>
   <span id="roomBadge">Комната: game</span>
 </header>
 
-<section id="control">
-  <div>
-    <button id="btnProjector">Проектор</button>
-    <button id="btnStart" class="primary" disabled>Старт</button>
-    <button id="btnReset">Сброс</button>
-    <button id="btnNewRound">Новый раунд</button>
-  </div>
-  <div class="status"><span id="roundStatus">ЛОББИ</span> · время <span id="timer">60</span> с</div>
-  <h2>Участники (<span id="count">0</span>)</h2>
-  <ul id="playerList"></ul>
+<section id="control" hidden>
+  <button id="btnProjector">Проектор</button>
+  <button id="btnStart" class="primary" disabled>Старт</button>
+  <button id="btnReset" class="secondary">Сброс</button>
+  <button id="btnNewRound" class="secondary">Новый раунд</button>
 </section>
 
-<!-- ===== ВСТРОЕННЫЙ ПРОЕКТОР ===== -->
+<div class="status">
+  <span id="roundStatus">ЛОББИ</span> · время <span id="timer">60</span> с
+</div>
+<h2>Участники (<span id="count">0</span>)</h2>
+<ul id="playerList"></ul>
+
+<!-- ===== ПРОЕКТОР ===== -->
 <div id="projectorView">
+  <!-- ЛОББИ -->
   <div id="pjLobby">
-  <h1 style="font-size:2.4rem; margin-bottom: 30px;">ГОЛОСОВАЯ ГОНКА</h1>
+    <h1 style="font-size:2.8rem;">ГОЛОСОВАЯ ГОНКА</h1>
+    <p style="font-size:1.3rem; color:#aaa;">Ожидание игроков...</p>
+    <div id="emojiGrid"></div>
+    <p style="margin-top:20px; font-size:1.2rem; color:#aaa;">Отсканируйте камерой телефона</p>
+    <ul id="pjLobbyList"></ul>
+  </div>
   
-  <!-- СТАТИЧНЫЙ QR-КОД -->
-  <!-- Исправлено: добавлен src="qr.png" -->
-  <img src="qr.png" alt="QR-код для входа" width="300" height="300" 
-       style="border-radius:12px;margin-bottom:20px;box-shadow:0 0 10px rgba(0,0,0,0.5); display:block; margin-left:auto; margin-right:auto;">
-  
-  <p style="font-size:1.2rem; color:#aaa;">Отсканируйте камерой телефона</p>
-  <ul id="pjLobbyList"></ul>
-</div>
-  
+  <!-- ГОНКА -->
   <div id="pjRace" hidden>
-    <div id="pjTrackWrap" style="position:relative;height:72vh;width:92%;border:3px solid #0f3460;border-radius:12px;overflow:hidden;background:#16213e">
-      <div id="pjTracks"></div>
+    <div id="raceTrack">
       <div id="finishLine"></div>
+      <!-- Дорожки добавляются скриптом -->
     </div>
-    <div id="pjRaceTimer">60</div>
   </div>
   
+  <!-- ФИНИШ -->
   <div id="pjResults" hidden>
-    <h1 style="font-size:2.4rem; margin-bottom: 20px;">РЕЗУЛЬТАТЫ</h1>
-    <ol id="pjPodium"></ol>
+    <h1>🏁 РЕЗУЛЬТАТЫ 🏁</h1>
+    <div id="podium">
+      <div class="place place-1"><span>1 место</span></div>
+      <div class="place place-2"><span>2 место</span></div>
+      <div class="place place-3"><span>3 место</span></div>
+    </div>
+    <button id="btnBackToPanel">← Назад к панели</button>
   </div>
-  
-  <button id="btnBackToPanel" style="margin-top:24px; padding:10px 20px;">← Назад к панели</button>
 </div>
-<script type="module">
+  <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
 import { getDatabase, ref, set, onValue, off, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
 
@@ -96,128 +147,263 @@ const db = getDatabase(app);
 const ROOM_ID = "game";
 const roomRef = () => ref(db, "rooms/" + ROOM_ID);
 
-// Функции управления игрой
-async function createRoom() {
-  await set(roomRef(), { status: "lobby", timeLeft: 60, players: {}, results: [] });
-}
-async function startRace() {
-  await runTransaction(roomRef(), (r) => {
-    if (!r) return r;
-    r.status = "racing"; 
-    r.timeLeft = 60; 
-    r.results = [];
-    Object.keys(r.players || {}).forEach(k => r.players[k].pos = 0);
-    return r;
-  });
-}
-async function resetRoom() {
-  await runTransaction(roomRef(), (r) => {
-    if (!r) return r;
-    r.status = "lobby"; 
-    r.timeLeft = 60; 
-    r.results = [];
-    Object.keys(r.players || {}).forEach(k => { r.players[k].pos = 0; r.players[k].online = false; });
-    return r;
-  });
-}
-function finishByTime(players) {
-  const sorted = Object.entries(players).sort((a, b) => (b[1].pos || 0) - (a[1].pos || 0)).slice(0, 3)
-    .map(([k, p], i) => ({ nick: p.nick, place: i + 1, pos: p.pos || 0 }));
-  set(ref(db, "rooms/" + ROOM_ID + "/results"), sorted);
-  set(ref(db, "rooms/" + ROOM_ID + "/status"), "finished");
-}
+// === ССЫЛКИ НА ЭЛЕМЕНТЫ ===
+const el = (id) => document.getElementById(id);
+const btnProjector = el("btnProjector");
+const btnStart = el("btnStart");
+const btnReset = el("btnReset");
+const btnNewRound = el("btnNewRound");
+const roomBadge = el("roomBadge");
+const roundStatus = el("roundStatus");
+const timerEl = el("timer");
+const playerList = el("playerList");
+const countEl = el("count");
+const pjLobby = el("pjLobby");
+const pjRace = el("pjRace");
+const pjResults = el("pjResults");
+const emojiGrid = el("emojiGrid");
+const pjLobbyList = el("pjLobbyList");
+const raceTrack = el("raceTrack");
+const podium = el("podium");
 
-// КНОПКИ УПРАВЛЕНИЯ
-document.getElementById("btnProjector").onclick = () => {
+// === СПИСОК ЭМОДЗИ ДЛЯ ВЫБОРА ===
+const EMOJIS = ["😀","😎","🤖","🦁","🐸","🐻","🐼","🦄","🐯","🐷","🐮","🐔","🐶","🐱","🐰","🦊","🐵","🐺","🐗","🐴","🦓","🦒","🐘","🦍","🐘","🦛","🐭","🐹","🐰","🦔","🦇","🐻‍❄️","🐨","🐼","🦥","🦦","🦨","🦘","🦡","🐁","🐀","🐿️","🦔","🐾","🦃","🕊️","🐦","🐧","🦅","🦆","🦉","🦢","🦜","🐸","🐊","🐢","🦎","🐍","🐲","🐉","🦕","🦖","🐋","🐬","🦈","🐟","🐠","🐡","🐙","🦑","🦐","🦞","🦀","🐚","🐌","🦋","🐛","🐜","🐝","🪲","🐞","🕷️","🕸️","🦂","🐢","🐍","🦎","🦖","🦕","🐳","🐋","🐬","🦈","🐟","🐠","🐡","🐙","🦑","🦐","🦞","🦀","🐚","🐌","🦋","🐛","🐜","🐝","🪲","🐞","🕷️","🕸️","🦂"];
+
+// === ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ИГРЫ ===
+let gameInterval = null;
+let updateInterval = null; // Для обновления позиций раз в секунду
+let finishTimeout = null;
+let isGameRunning = false;
+
+// === КНОПКИ УПРАВЛЕНИЯ ===
+btnProjector.onclick = () => {
   document.getElementById("projectorView").style.display = "flex";
   showLobby();
 };
 document.getElementById("btnBackToPanel").onclick = () => {
   document.getElementById("projectorView").style.display = "none";
 };
-document.getElementById("btnStart").onclick = async () => { await startRace(); };
-document.getElementById("btnReset").onclick = async () => { clearInterval(window.countdownTimer); await resetRoom(); };
-document.getElementById("btnNewRound").onclick = async () => { clearInterval(window.countdownTimer); await resetRoom(); };
+btnStart.onclick = async () => { await startRace(); };
+btnReset.onclick = async () => { 
+  clearInterval(gameInterval); 
+  clearInterval(updateInterval); 
+  if (finishTimeout) clearTimeout(finishTimeout); 
+  await resetRoom(); 
+};
+btnNewRound.onclick = async () => { 
+  clearInterval(gameInterval); 
+  clearInterval(updateInterval); 
+  if (finishTimeout) clearTimeout(finishTimeout); 
+  await resetRoom(); 
+};
 
-// === Переключение экранов проектора ===
-function showLobby() {
-  document.getElementById("pjLobby").hidden = false;
-  document.getElementById("pjRace").hidden = true;
-  document.getElementById("pjResults").hidden = true;
-}
-function showRace() {
-  document.getElementById("pjLobby").hidden = true;
-  document.getElementById("pjRace").hidden = false;
-  document.getElementById("pjResults").hidden = true;
-}
-function showResults() {
-  document.getElementById("pjLobby").hidden = true;
-  document.getElementById("pjRace").hidden = true;
-  document.getElementById("pjResults").hidden = false;
+// === СОЗДАНИЕ КОМНАТЫ ===
+async function createRoom() {
+  await set(roomRef(), { status: "lobby", timeLeft: 60, players: {}, results: [] });
 }
 
-// Таймер гонки для проектора
-function startCountdown() {
-  let timeLeft = 60;
-  tickTime(timeLeft);
-  window.countdownTimer = setInterval(() => {
-    timeLeft--;
-    tickTime(timeLeft);
-    if (timeLeft <= 0) {
-      clearInterval(window.countdownTimer);
-      // Здесь можно добавить автоматический финиш, если нужно
-    }
-  }, 1000);
-}
-
-// Инициализация при загрузке страницы
-window.addEventListener("load", async () => {
-  try {
-    await createRoom();
-    el("#roomBadge").textContent = "Комната: game";
-    document.getElementById("control").hidden = false;
-    
-    // Слушаем изменения в базе данных
-    const unsub = onValue(roomRef(), (snap) => {
-      const room = snap.val() || { status: "lobby", players: {}, results: [], timeLeft: 60 };
-      
-      // Обновляем главную панель
-      renderPanel(room);
-      
-      // Переключаем экраны ПРОЕКТОРА в зависимости от статуса
-      if (room.status === "racing") {
-        showRace();
-        startCountdown(); // Запускаем таймер гонки
-      } else if (room.status === "finished") {
-        showResults();
-      } else {
-        showLobby(); // Лобби
-      }
+// === СТАРТ ГОНКИ ===
+async function startRace() {
+  await runTransaction(roomRef(), (r) => {
+    if (!r) return r;
+    r.status = "racing"; 
+    r.timeLeft = 60; 
+    r.results = [];
+    Object.keys(r.players || {}).forEach(k => {
+      if(r.players[k]) r.players[k].pos = 0;
     });
-    window.unsubscribe = unsub;
-  } catch (e) {
-    console.error(e);
-  }
-});
+    return r;
+  });
+}
 
-// Функция для главной панели (список игроков)
+// === СБРОС ИГРЫ ===
+async function resetRoom() {
+  await runTransaction(roomRef(), (r) => {
+    if (!r) return r;
+    r.status = "lobby"; 
+    r.timeLeft = 60; 
+    r.results = [];
+    Object.keys(r.players || {}).forEach(k => {
+      if(r.players[k]) { r.players[k].pos = 0; r.players[k].online = true; }
+    });
+    return r;
+  });
+}
+
+// === ОТОБРРАЖЕНИЕ ИГРОКОВ НА ГЛАВНОЙ ПАНЕЛИ ===
 function renderPanel(room) {
   const players = room.players || {};
-  el("#count").textContent = Object.values(players).filter(p => p.online).length;
-  const ul = el("#playerList"); 
-  ul.innerHTML = "";
+  countEl.textContent = Object.values(players).filter(p => p.online).length;
+  playerList.innerHTML = "";
   Object.entries(players).forEach(([id, p]) => {
     const li = document.createElement("li");
     li.innerHTML = `<span>${p.nick}</span><span class="${p.online ? 'online' : 'offline'}">${p.online ? "🟢" : "⚪"}</span>`;
-    ul.appendChild(li);
+    playerList.appendChild(li);
   });
-  el("#roundStatus").textContent = { lobby: "ЛОББИ", racing: "ГОНКА", finished: "ФИНИШ" }[room.status] || "ЛОББИ";
-  el("#timer").textContent = Math.max(0, Math.round(room.timeLeft || 60));
-  el("#btnStart").disabled = room.status !== "lobby" || Object.values(players).every(p => !p.online);
+  roundStatus.textContent = { lobby: "ЛОББИ", racing: "ГОНКА", finished: "ФИНИШ" }[room.status] || "ЛОББИ";
+  timerEl.textContent = Math.max(0, Math.round(room.timeLeft || 60));
+  btnStart.disabled = room.status !== "lobby" || Object.values(players).every(p => !p.online);
 }
 
-const el = (s) => document.querySelector(s);
-</script>
+// === ГЕНЕРАЦИЯ СЕТКИ ЭМОДЗИ ДЛЯ ЛОББИ ===
+function generateEmojiGrid() {
+  emojiGrid.innerHTML = "";
+  EMOJIS.forEach(emoji => {
+    const btn = document.createElement("button");
+    btn.className = "emoji-btn";
+    btn.textContent = emoji;
+    btn.title = emoji;
+    btn.onclick = () => selectEmoji(emoji);
+    emojiGrid.appendChild(btn);
+  });
+}
 
+// Выбор смайлика игроком
+function selectEmoji(emoji) {
+  // Логика отправки выбранного эмодзи в базу данных будет в файле игрока
+  // Здесь мы просто обновляем UI ведущего, если нужно
+  alert("Выбран смайлик: " + emoji);
+}
+
+// === ПОКАЗ ЛОББИ НА ПРОЕКТОРЕ ===
+function showLobby() {
+  pjLobby.hidden = false;
+  pjRace.hidden = true;
+  pjResults.hidden = true;
+  generateEmojiGrid();
+}
+
+// === ПОКАЗ РЕЗУЛЬТАТОВ ===
+function showResults(results) {
+  pjLobby.hidden = true;
+  pjRace.hidden = true;
+  pjResults.hidden = false;
+  
+  podium.innerHTML = "";
+  results.slice(0, 3).forEach((res, index) => {
+    const div = document.createElement("div");
+    div.className = `place place-${index+1}`;
+    div.innerHTML = `<span>${index+1}. ${res.nick} ${res.emoji}</span>`;
+    podium.appendChild(div);
+  });
+}
+
+// === ЛОГИКА ГОНКИ ===
+function startGameLogic() {
+  isGameRunning = true;
+  let elapsed = 0;
+  
+  // Таймер гонки (60 секунд или пока все не финишируют)
+  gameInterval = setInterval(() => {
+    elapsed++;
+    runTransaction(roomRef(), (r) => {
+      if (!r) return r;
+      r.timeLeft = Math.max(0, 60 - elapsed);
+      return r;
+    });
+    
+    // Проверка окончания времени
+    if (elapsed >= 60) {
+      endGameByTime();
+    }
+  }, 1000);
+  
+  // Обновление позиций игроков раз в секунду (чтобы база не лагала)
+  updateInterval = setInterval(() => {
+    runTransaction(roomRef(), (r) => {
+      if (!r || r.status !== "racing") return r;
+      
+      // Здесь логика обновления позиции должна приходить от самих игроков
+      // Ведущий только читает данные и рисует их на проекторе
+      // Мы просто триггерим перерисовку
+      return r;
+    });
+  }, 1000);
+}
+
+// === ПЕРЕРИСОВКА ГОНКИ НА ПРОЕКТОРЕ ===
+function renderRace(players) {
+  // Очищаем трек
+  raceTrack.innerHTML = '<div id="finishLine"></div>';
+  
+  // Сортируем игроков по позиции (сверху вниз)
+  const sortedPlayers = Object.values(players || {})
+    .filter(p => p.online && p.emoji)
+    .sort((a, b) => (b.pos || 0) - (a.pos || 0));
+  
+  sortedPlayers.forEach((player, index) => {
+    const lane = document.createElement("div");
+    lane.className = "lane";
+    lane.style.top = `${index * 45}px`; // Расстояние между дорожками
+    
+    const train = document.createElement("div");
+    train.className = "player-train";
+    
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "player-name";
+    nameSpan.textContent = player.nick;
+    
+    const emojiSpan = document.createElement("span");
+    emojiSpan.className = "player-emoji";
+    emojiSpan.textContent = player.emoji;
+    
+    train.appendChild(nameSpan);
+    train.appendChild(emojiSpan);
+    lane.appendChild(train);
+    raceTrack.appendChild(lane);
+    
+    // Устанавливаем позицию поезда
+    const progress = Math.min(player.pos || 0, 1500); // Максимальная ширина трека ~1500px
+    train.style.left = `${progress}px`;
+  });
+}
+
+// === ЗАВЕРШЕНИЕ ИГРЫ ===
+async function endGameByTime() {
+  clearInterval(gameInterval);
+  clearInterval(updateInterval);
+  
+  await runTransaction(roomRef(), (r) => {
+    if (!r) return r;
+    r.status = "finished";
+    // Сортируем результаты для пьедестала
+    const sorted = Object.values(r.players || {}).filter(p => p.online).sort((a,b)=>(b.pos||0)-(a.pos||0)).slice(0,3);
+    r.results = sorted.map(p => ({ nick: p.nick, emoji: p.emoji }));
+    return r;
+  });
+}
+
+// === ПОДПИСКА НА БАЗУ ДАННЫХ ===
+let unsub = null;
+window.addEventListener("load", async () => {
+  await createRoom();
+  roomBadge.textContent = "Комната: game";
+  document.getElementById("control").hidden = false;
+  
+  unsub = onValue(roomRef(), (snap) => {
+    const data = snap.val() || { status: "lobby", players: {}, timeLeft: 60 };
+    renderPanel(data);
+    
+    if (data.status === "racing") {
+      if (!isGameRunning) {
+        startGameLogic();
+      }
+      renderRace(data.players);
+    } else if (data.status === "finished") {
+      clearInterval(gameInterval);
+      clearInterval(updateInterval);
+      showResults(data.results);
+    }
+  });
+});
+
+// === ЧИСТКА ПРИ ЗАКРЫТИИ ===
+window.addEventListener("beforeunload", () => {
+  if (unsub) unsub();
+  clearInterval(gameInterval);
+  clearInterval(updateInterval);
+});
+</script>
 </body>
 </html>
+   

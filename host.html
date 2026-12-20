@@ -6,8 +6,7 @@
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
     body{font-family:Arial,sans-serif;background:#1a1a2e;color:#eee;padding:20px}
-    
-    /* === ГЛАВНАЯ ПАНЕЛЬ === */
+
     header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
     h1{font-size:2rem; margin:0;}
     #control{margin-top:15px; display:flex; gap:10px; flex-wrap:wrap;}
@@ -18,53 +17,111 @@
     #playerList{list-style:none; margin-top:15px; max-height:300px; overflow-y:auto; background:rgba(0,0,0,0.2); padding:10px; border-radius:8px;}
     #playerList li{padding:8px 12px; border-bottom:1px solid #333; display:flex; align-items:center; gap:10px;}
     .online{color:#4cc9f0;} .offline{color:#888;}
-    
-    /* === ПРОЕКТОР === */
+
     #projectorView{
-      position:fixed; inset:0; 
+      position:fixed; inset:0;
       background:linear-gradient(135deg, #0d1b2a 0%, #1b263b 100%);
-      display:none; align-items:center; justify-content:center; 
+      display:none; align-items:center; justify-content:center;
       flex-direction:column; padding:40px; z-index:1000;
     }
     #pjLobby, #pjRace, #pjResults{text-align:center; width:100%; max-width:1600px;}
-    
+
+    /* === ЛОББИ НА ПРОЕКТОРЕ === */
+    #pjLobbyList{
+      display:grid;
+      grid-template-columns:repeat(auto-fill, minmax(160px, 1fr));
+      gap:8px;
+      max-width:900px;
+      margin:20px auto;
+      max-height:35vh;
+      overflow-y:auto;
+      list-style:none;
+      padding:12px;
+      background:rgba(0,0,0,.35);
+      border-radius:10px;
+    }
+    #pjLobbyList li{
+      padding:8px 12px;
+      background:rgba(255,255,255,.08);
+      border-radius:6px;
+      display:flex;
+      align-items:center;
+      gap:8px;
+      font-size:1rem;
+    }
+    .lobby-emoji{font-size:1.4rem;}
+    .lobby-nick{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+    .lobby-empty{grid-column:1/-1; text-align:center; opacity:.5; padding:20px;}
+
     /* === ГОНКА НА ПРОЕКТОРЕ === */
     #raceTrack{
-      position:relative; width:100%; height:90vh; 
-      border:2px solid #4a4a4a; border-radius:12px; 
+      position:relative; width:100%; height:90vh;
+      border:2px solid #4a4a4a; border-radius:12px;
       overflow:hidden; background:#111;
       margin-top:20px;
     }
     .lane{
-      position:absolute; left:0; right:0; height:45px; 
+      position:absolute; left:0; right:0; height:40px;
       display:flex; align-items:center; padding-left:20px;
-      border-bottom:1px solid rgba(255,255,255,0.1);
+      border-bottom:1px solid rgba(255,255,255,.08);
+      transition:top .5s ease-out;
     }
-    /* Формат отображения: Имя -> Смайлик */
     .player-train{
       display:flex; align-items:center; gap:8px;
       position:relative;
+      transition:left .5s ease-out;
+      will-change:left;
     }
     .player-name{
-      background:rgba(255,255,255,0.15); 
-      color:white; padding:4px 10px; border-radius:15px; 
-      font-weight:bold; font-size:1rem; min-width:80px; text-align:center;
+      background:rgba(255,255,255,.15);
+      color:white; padding:4px 10px; border-radius:15px;
+      font-weight:bold; font-size:.95rem; min-width:80px; text-align:center;
+      white-space:nowrap;
     }
     .player-emoji{
-      font-size:2rem; width:40px; height:40px; display:flex; align-items:center; justify-content:center;
+      font-size:1.8rem; width:36px; height:36px; display:flex; align-items:center; justify-content:center;
     }
     #finishLine{
-      position:absolute; right:0; top:0; bottom:0; width:4px; background:#ffd60a;
+      position:absolute; right:0; top:0; bottom:0; width:4px; background:#ffd60a; z-index:2;
     }
+    #raceHint{
+      position:absolute; bottom:10px; right:15px;
+      background:rgba(0,0,0,.7); color:#ffd60a;
+      padding:6px 14px; border-radius:8px;
+      font-size:1rem; font-weight:bold; z-index:3;
+    }
+
+    /* === РЕЗУЛЬТАТЫ === */
     #pjResults h1{font-size:3rem; margin-bottom:20px;}
-    #podium{display:flex; justify-content:center; gap:40px; margin-top:30px;}
+    #podium{display:flex; justify-content:center; gap:40px; margin-top:20px;}
     .place{text-align:center;}
     .place-1{font-size:3rem; color:#ffd60a;}
     .place-2{font-size:2.2rem; color:#c0c0c0;}
     .place-3{font-size:1.8rem; color:#cd7f32;}
-    .place span{display:block; font-size:0.8em; opacity:0.8;}
-    
-    /* Кнопка возврата */
+    .place span{display:block; font-size:.8em; opacity:.8;}
+
+    #resultsList{
+      display:grid;
+      grid-template-columns:repeat(3, 1fr);
+      gap:6px 16px;
+      margin:20px auto 10px;
+      max-width:1200px;
+      padding:0;
+      list-style:none;
+      text-align:left;
+    }
+    #resultsList li{
+      padding:6px 12px;
+      background:rgba(255,255,255,.05);
+      border-radius:6px;
+      font-size:1rem;
+      display:flex; align-items:center; gap:8px;
+    }
+    .results-place{color:#ffd60a; font-weight:bold; min-width:32px;}
+    .results-nick{flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+    .results-emoji{font-size:1.3rem;}
+    #resultsPaginator{text-align:center; color:#aaa; margin-top:6px; font-size:.95rem;}
+
     .btnBackToPanel{
       margin-top:30px; padding:12px 30px; font-size:1.1rem;
       background:#4a4a4a; color:white; border:none; border-radius:8px; cursor:pointer;
@@ -73,7 +130,6 @@
 </head>
 <body>
 
-<!-- ===== ПАНЕЛЬ УПРАВЛЕНИЯ ===== -->
 <header>
   <h1>Голосовая гонка · Ведущий</h1>
   <span id="roomBadge">Комната: game</span>
@@ -92,29 +148,23 @@
 <h2>Участники (<span id="count">0</span>)</h2>
 <ul id="playerList"></ul>
 
-<!-- ===== ПРОЕКТОР ===== -->
 <div id="projectorView">
-  <!-- ЛОББИ -->
   <div id="pjLobby">
     <button class="btnBackToPanel">← Назад к панели</button>
     <h1 style="font-size:2.8rem;">ГОЛОСОВАЯ ГОНКА</h1>
-    <!-- КОНТЕЙНЕР ДЛЯ QR-КОДА -->
-    <div id="qrContainer" style="margin: 30px auto; width: 300px; height: 300px; display: flex; align-items: center; justify-content: center; background: white; border-radius: 12px; overflow: hidden;">
-      <!-- Сюда скрипт вставит картинку -->
+    <div id="qrContainer" style="margin: 20px auto; width: 260px; height: 260px; display: flex; align-items: center; justify-content: center; background: white; border-radius: 12px; overflow: hidden;">
     </div>
-    <p style="font-size:1.3rem; color:#aaa;">Отсканируйте камерой телефона</p>
+    <p style="font-size:1.2rem; color:#aaa;">Отсканируйте камерой телефона</p>
     <ul id="pjLobbyList"></ul>
   </div>
-  
-  <!-- ГОНКА -->
+
   <div id="pjRace" hidden>
     <div id="raceTrack">
       <div id="finishLine"></div>
-      <!-- Дорожки добавляются скриптом -->
+      <div id="raceHint" hidden></div>
     </div>
   </div>
-  
-  <!-- ФИНИШ -->
+
   <div id="pjResults" hidden>
     <h1>🏁 РЕЗУЛЬТАТЫ 🏁</h1>
     <div id="podium">
@@ -122,11 +172,12 @@
       <div class="place place-2"><span>2 место</span></div>
       <div class="place place-3"><span>3 место</span></div>
     </div>
+    <ul id="resultsList"></ul>
+    <div id="resultsPaginator"></div>
     <button class="btnBackToPanel">← Назад к панели</button>
   </div>
 </div>
 
-<!-- ПОДКЛЮЧЕНИЕ СКРИПТА (логика игры вынесена в отдельный файл) -->
 <script type="module" src="script.js"></script>
 </body>
 </html>

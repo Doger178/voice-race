@@ -75,7 +75,7 @@
 
 <!-- ===== ПАНЕЛЬ УПРАВЛЕНИЯ ===== -->
 <header>
-  <h1>Г1олосовая гонка · Ведущий</h1>
+  <h1>Голосовая гонка · Ведущий</h1>
   <span id="roomBadge">Комната: game</span>
 </header>
 
@@ -238,9 +238,10 @@ function renderPanel(room) {
   });
   roundStatus.textContent = { lobby: "ЛОББИ", racing: "ГОНКА", finished: "ФИНИШ" }[room.status] || "ЛОББИ";
   timerEl.textContent = Math.max(0, Math.round(room.timeLeft || 60));
-  // Кнопка активна, если статус лобби И есть хотя бы один игрок с выбранным смайликом
-const hasReadyPlayers = Object.values(players || {}).some(p => p.emoji && p.online !== false);
-btnStart.disabled = room.status !== "lobby" || !hasReadyPlayers;
+  
+  // Проверяем готовность игроков для разблокировки кнопки Старт
+  const hasReadyPlayers = Object.values(players || {}).some(p => p.emoji && p.online !== false);
+  btnStart.disabled = room.status !== "lobby" || !hasReadyPlayers;
 }
 
 // === ПОКАЗ ЛОББИ НА ПРОЕКТОРЕ (С QR-КОДОМ) ===
@@ -302,7 +303,6 @@ function startGameLogic() {
   updateInterval = setInterval(() => {
     runTransaction(roomRef(), (r) => {
       if (!r || r.status !== "racing") return r;
-      // Здесь логика обновления позиции должна приходить от самих игроков
       // Ведущий только читает данные и рисует их на проекторе
       return r;
     });
@@ -314,8 +314,7 @@ function renderRace(players) {
   // Очищаем трек перед перерисовкой
   raceTrack.innerHTML = '<div id="finishLine"></div>';
   
-  // Сортируем игроков: сначала те, кто ближе к финишу (для наглядности лидера сверху)
-  // Если хочешь порядок подключения - убери .sort()
+  // Сортируем игроков: сначала те, кто ближе к финишу
   const sortedPlayers = Object.values(players || {})
     .filter(p => p.online && p.emoji)
     .sort((a, b) => (b.pos || 0) - (a.pos || 0)); 

@@ -1,548 +1,210 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
-import { getDatabase, ref, set, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Голосовая гонка · Ведущий</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:Arial,sans-serif;background:#1a1a2e;color:#eee;padding:20px}
 
-window.addEventListener("error", (e) => {
-  console.error("[host] JS error:", e.message, "→", e.filename, ":", e.lineno);
-});
-window.addEventListener("unhandledrejection", (e) => {
-  console.error("[host] Unhandled rejection:", e.reason);
-});
+    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
+    h1{font-size:2rem; margin:0;}
+    #control{margin-top:15px; display:flex; gap:10px; flex-wrap:wrap;}
+    button{padding:.6rem 1.4rem; border:none; border-radius:8px; cursor:pointer; font-weight:bold;}
+    .primary{background:#e94560; color:white;}
+    .secondary{background:#0f3460; color:white;}
+    .status{margin-top:10px; font-size:1.3rem;}
+    #playerList{list-style:none; margin-top:15px; max-height:300px; overflow-y:auto; background:rgba(0,0,0,0.2); padding:10px; border-radius:8px;}
+    #playerList li{padding:8px 12px; border-bottom:1px solid #333; display:flex; align-items:center; gap:10px;}
+    .online{color:#4cc9f0;} .offline{color:#888;}
 
-const firebaseConfig = {
-  apiKey: "AIzaSyCfASPPuHdS0giEpo4gtdJ5ROAuJNnBrgs",
-  authDomain: "doger-voice.firebaseapp.com",
-  databaseURL: "https://doger-voice-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "doger-voice",
-  storageBucket: "doger-voice.firebasestorage.app",
-  messagingSenderId: "683084513075",
-  appId: "1:683084513075:web:039823bace890cd6350846"
-};
-const app = initializeApp(firebaseConfig);
-const db  = getDatabase(app);
-
-const ROOM_ID = "game";
-const roomRef = () => ref(db, "rooms/" + ROOM_ID);
-
-// === ЭЛЕМЕНТЫ ===
-const el = (id) => document.getElementById(id);
-const btnProjector = el("btnProjector");
-const btnStart     = el("btnStart");
-const btnReset     = el("btnReset");
-const btnNewRound  = el("btnNewRound");
-const roomBadge    = el("roomBadge");
-const roundStatus  = el("roundStatus");
-const timerEl      = el("timer");
-const playerList   = el("playerList");
-const countEl      = el("count");
-const pjLobby      = el("pjLobby");
-const pjCountdown  = el("pjCountdown");
-const pjRace       = el("pjRace");
-const pjResults    = el("pjResults");
-const qrContainer  = el("qrContainer");
-const raceTrack    = el("raceTrack");
-const raceHint     = el("raceHint");
-const podium       = el("podium");
-const resultsList  = el("resultsList");
-const resultsPaginator = el("resultsPaginator");
-const pjLobbyList  = el("pjLobbyList");
-const projectorView = el("projectorView");
-const controlSection = el("control");
-const countdownNumber = el("countdownNumber");
-
-// === КОНСТАНТЫ ===
-const LANE_HEIGHT = 40;
-const RACE_LINE_OFFSET = 100;
-const RESULTS_PAGE_SIZE = 15;
-const RESULTS_PAGE_INTERVAL = 5000;
-const FALLBACK_TRACK_W = 1500;
-const FALLBACK_TRACK_H = 900;
-const COUNTDOWN_FROM = 5;
-
-// === СОСТОЯНИЕ ===
-let gameInterval = null;
-let countdownTimer = null;
-let isGameRunning = false;
-let currentView = "lobby";
-let currentStatus = "lobby";
-let unsub = null;
-
-let allResults = [];
-let currentResultsPage = 0;
-let resultsTimer = null;
-
-const playerElements = new Map();
-let latestRacePlayers = null;
-let raceRenderScheduled = false;
-
-// === УТИЛИТЫ ===
-function declOfNum(n, forms) {
-  n = Math.abs(n) % 100;
-  const n1 = n % 10;
-  if (n > 10 && n < 20) return forms[2];
-  if (n1 > 1 && n1 < 5) return forms[1];
-  if (n1 === 1) return forms[0];
-  return forms[2];
-}
-
-// === ВИДЫ ПРОЕКТОРА ===
-function applyView() {
-  if (!pjLobby || !pjCountdown || !pjRace || !pjResults) return;
-  pjLobby.hidden     = currentView !== "lobby";
-  pjCountdown.hidden = currentView !== "countdown";
-  pjRace.hidden      = currentView !== "race";
-  pjResults.hidden   = currentView !== "results";
-  if (currentView === "lobby") renderQR();
-}
-
-function setView(view) {
-  currentView = view;
-  applyView();
-}
-
-function renderQR() {
-  if (!qrContainer || qrContainer.querySelector("img")) return;
-  qrContainer.innerHTML = "";
-  const img = document.createElement("img");
-  img.src = "qr.png";
-  img.alt = "QR-код";
-  img.style.maxWidth = "100%";
-  img.style.maxHeight = "100%";
-  img.style.borderRadius = "8px";
-  qrContainer.appendChild(img);
-}
-
-// === ОТОБРАЖЕНИЕ ЧИСЛА ОТСЧЁТА ===
-function updateCountdownDisplay(n) {
-  if (!countdownNumber) return;
-  const val = n > 0 ? n : "GO!";
-  if (countdownNumber.textContent !== String(val)) {
-    countdownNumber.textContent = val;
-    // Перезапускаем анимацию «пульса» на каждом новом числе
-    countdownNumber.style.animation = "none";
-    void countdownNumber.offsetHeight;
-    countdownNumber.style.animation = "";
-  }
-}
-
-// === ПРИВЯЗКА КНОПОК ===
-function safeOnClick(btn, handler, label) {
-  if (!btn) {
-    console.warn(`[host] Кнопка не найдена: ${label}`);
-    return;
-  }
-  btn.onclick = async (e) => {
-    try { await handler(e); }
-    catch (err) {
-      console.error(`[host] Ошибка в «${label}»:`, err);
-      alert(`Ошибка: ${err.message || err}`);
+    #projectorView{
+      position:fixed; inset:0;
+      background:linear-gradient(135deg, #0d1b2a 0%, #1b263b 100%);
+      display:none; align-items:center; justify-content:center;
+      flex-direction:column; padding:40px; z-index:1000;
     }
-  };
-}
+    #pjLobby, #pjRace, #pjResults, #pjCountdown{text-align:center; width:100%; max-width:1600px;}
 
-safeOnClick(btnProjector, () => {
-  if (!projectorView) return;
-  projectorView.style.display = "flex";
-  applyView();
-  if (currentView === "race" && latestRacePlayers) {
-    requestAnimationFrame(() => renderRace(latestRacePlayers));
-  }
-}, "Проектор");
-
-document.querySelectorAll("#btnBackToPanel, .btnBackToPanel").forEach(btn => {
-  btn.onclick = () => { if (projectorView) projectorView.style.display = "none"; };
-});
-
-safeOnClick(btnReset, async () => { clearGameIntervals(); await resetRoom(true); }, "Сброс");
-safeOnClick(btnNewRound, async () => { clearGameIntervals(); await resetRoom(false); }, "Новый раунд");
-safeOnClick(btnStart, async () => { await startRace(); }, "Старт");
-
-// === СЛУЖЕБНОЕ ===
-function clearCountdownInterval() {
-  if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
-}
-
-function clearGameIntervals() {
-  if (gameInterval) { clearInterval(gameInterval); gameInterval = null; }
-  clearCountdownInterval();
-  isGameRunning = false;
-}
-
-function clearPlayerElements() {
-  playerElements.forEach(els => els.lane.remove());
-  playerElements.clear();
-  latestRacePlayers = null;
-}
-
-function clearResultsTimer() {
-  if (resultsTimer) { clearInterval(resultsTimer); resultsTimer = null; }
-}
-
-// === КОМНАТА ===
-async function createRoom() {
-  await set(roomRef(), {
-    status: "lobby",
-    countdown: 0,
-    timeLeft: 60,
-    players: {},
-    results: []
-  });
-}
-
-// === СТАРТ ГОНКИ → ОБРАТНЫЙ ОТСЧЁТ ===
-async function startRace() {
-  clearGameIntervals();
-  clearResultsTimer();
-  clearPlayerElements();
-
-  // 1. Ставим статус "countdown" и countdown = 5
-  await runTransaction(roomRef(), (data) => {
-    if (!data) {
-      return { status: "countdown", countdown: COUNTDOWN_FROM, timeLeft: 60, players: {}, results: [] };
+    /* === ЛОББИ === */
+    #pjLobbyList{
+      display:grid;
+      grid-template-columns:repeat(auto-fill, minmax(160px, 1fr));
+      gap:8px;
+      max-width:900px;
+      margin:20px auto;
+      max-height:35vh;
+      overflow-y:auto;
+      list-style:none;
+      padding:12px;
+      background:rgba(0,0,0,.35);
+      border-radius:10px;
     }
-    data.status = "countdown";
-    data.countdown = COUNTDOWN_FROM;
-    data.timeLeft = 60;
-    data.results = [];
-    Object.keys(data.players || {}).forEach(k => {
-      if (data.players[k]) data.players[k].pos = 0;
-    });
-    return data;
-  });
-
-  setView("countdown");
-  updateCountdownDisplay(COUNTDOWN_FROM);
-  startCountdown();
-  console.log("[host] Отсчёт запущен");
-}
-
-function startCountdown() {
-  clearCountdownInterval();
-  countdownTimer = setInterval(async () => {
-    let canceled = false;
-    await runTransaction(roomRef(), (r) => {
-      if (!r || r.status !== "countdown") { canceled = true; return r; }
-      r.countdown = Math.max(0, (r.countdown || 0) - 1);
-      if (r.countdown === 0) r.status = "racing";
-      return r;
-    });
-    if (canceled) clearCountdownInterval();
-  }, 1000);
-}
-
-async function resetRoom(clearPlayers = false) {
-  clearResultsTimer();
-  clearPlayerElements();
-  clearCountdownInterval();
-
-  await runTransaction(roomRef(), (r) => {
-    if (!r) return { status: "lobby", countdown: 0, timeLeft: 60, players: {}, results: [] };
-    r.status = "lobby";
-    r.countdown = 0;
-    r.timeLeft = 60;
-    r.results = [];
-    if (clearPlayers) {
-      r.players = {};
-    } else {
-      Object.keys(r.players || {}).forEach(k => {
-        if (r.players[k]) { r.players[k].pos = 0; r.players[k].online = true; }
-      });
+    #pjLobbyList li{
+      padding:8px 12px;
+      background:rgba(255,255,255,.08);
+      border-radius:6px;
+      display:flex;
+      align-items:center;
+      gap:8px;
+      font-size:1rem;
     }
-    return r;
-  });
+    .lobby-emoji{font-size:1.4rem;}
+    .lobby-nick{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+    .lobby-empty{grid-column:1/-1; text-align:center; opacity:.5; padding:20px;}
 
-  setView("lobby");
-}
-
-// === ПАНЕЛЬ ВЕДУЩЕГО ===
-function renderPanel(room) {
-  const players = room.players || {};
-
-  if (countEl) countEl.textContent = Object.values(players).filter(p => p && p.online).length;
-
-  if (playerList) {
-    playerList.innerHTML = "";
-    Object.entries(players).forEach(([id, p]) => {
-      if (!p) return;
-      const li = document.createElement("li");
-      li.innerHTML = `<span>${p.nick}</span><span class="${p.online ? 'online' : 'offline'}">${p.online ? "🟢" : "⚪"}</span>`;
-      playerList.appendChild(li);
-    });
-  }
-
-  if (roundStatus) {
-    roundStatus.textContent =
-      { lobby: "ЛОББИ", countdown: "ОТСЧЁТ", racing: "ГОНКА", finished: "ФИНИШ" }[room.status]
-      || "ЛОББИ";
-  }
-  if (timerEl) timerEl.textContent = Math.max(0, Math.round(room.timeLeft || 60));
-
-  if (btnStart) {
-    const hasReadyPlayers = Object.values(players).some(p => p && p.emoji && p.online !== false);
-    btnStart.disabled = room.status !== "lobby" || !hasReadyPlayers;
-  }
-}
-
-// === ЛОББИ ===
-function renderLobbyList(players) {
-  if (!pjLobbyList) return;
-  const ready = Object.values(players || {}).filter(p => p && p.emoji && p.online);
-
-  if (ready.length === 0) {
-    pjLobbyList.innerHTML = '<li class="lobby-empty">Ожидаем игроков…</li>';
-    return;
-  }
-
-  pjLobbyList.innerHTML = "";
-  ready.forEach(p => {
-    const li = document.createElement("li");
-    const emojiSpan = document.createElement("span");
-    emojiSpan.className = "lobby-emoji";
-    emojiSpan.textContent = p.emoji;
-    const nickSpan = document.createElement("span");
-    nickSpan.className = "lobby-nick";
-    nickSpan.textContent = p.nick;
-    li.appendChild(emojiSpan);
-    li.appendChild(nickSpan);
-    pjLobbyList.appendChild(li);
-  });
-}
-
-// === РЕЗУЛЬТАТЫ ===
-function showResults(results) {
-  setView("results");
-  clearPlayerElements();
-
-  allResults = results || [];
-  currentResultsPage = 0;
-  clearResultsTimer();
-
-  podium.innerHTML = "";
-  allResults.slice(0, 3).forEach((res, index) => {
-    const div = document.createElement("div");
-    div.className = `place place-${index + 1}`;
-    div.innerHTML = `<span>${index + 1}. ${res.nick} ${res.emoji}</span>`;
-    podium.appendChild(div);
-  });
-
-  const rest = allResults.slice(3);
-  if (rest.length > 0) {
-    renderResultsPage(rest, 0);
-    const totalPages = Math.ceil(rest.length / RESULTS_PAGE_SIZE);
-    if (totalPages > 1) {
-      resultsTimer = setInterval(() => {
-        currentResultsPage = (currentResultsPage + 1) % totalPages;
-        renderResultsPage(rest, currentResultsPage);
-      }, RESULTS_PAGE_INTERVAL);
+    /* === ОБРАТНЫЙ ОТСЧЁТ === */
+    #pjCountdown{
+      display:flex; flex-direction:column;
+      align-items:center; justify-content:center;
+      height:85vh;
     }
-  } else {
-    if (resultsList) resultsList.innerHTML = "";
-    if (resultsPaginator) resultsPaginator.textContent = "";
-  }
-}
-
-function renderResultsPage(rest, page) {
-  if (!resultsList) return;
-  const start = page * RESULTS_PAGE_SIZE;
-  const pageItems = rest.slice(start, start + RESULTS_PAGE_SIZE);
-  const totalPages = Math.ceil(rest.length / RESULTS_PAGE_SIZE);
-
-  resultsList.innerHTML = "";
-  pageItems.forEach((res, i) => {
-    const globalPlace = start + i + 4;
-    const li = document.createElement("li");
-    const placeSpan = document.createElement("span");
-    placeSpan.className = "results-place";
-    placeSpan.textContent = `${globalPlace}.`;
-    const nickSpan = document.createElement("span");
-    nickSpan.className = "results-nick";
-    nickSpan.textContent = res.nick;
-    const emojiSpan = document.createElement("span");
-    emojiSpan.className = "results-emoji";
-    emojiSpan.textContent = res.emoji;
-    li.appendChild(placeSpan);
-    li.appendChild(nickSpan);
-    li.appendChild(emojiSpan);
-    resultsList.appendChild(li);
-  });
-
-  if (resultsPaginator) {
-    resultsPaginator.textContent =
-      totalPages > 1 ? `Страница ${page + 1} из ${totalPages}` : "";
-  }
-}
-
-// === ЛОГИКА ГОНКИ ===
-function startGameLogic() {
-  if (isGameRunning) return;
-  isGameRunning = true;
-  let elapsed = 0;
-
-  gameInterval = setInterval(() => {
-    elapsed++;
-    runTransaction(roomRef(), (r) => {
-      if (!r) return r;
-      r.timeLeft = Math.max(0, 60 - elapsed);
-      return r;
-    });
-    if (elapsed >= 60) endGameByTime();
-  }, 1000);
-}
-
-function scheduleRenderRace(players) {
-  latestRacePlayers = players;
-  if (raceRenderScheduled) return;
-  raceRenderScheduled = true;
-
-  requestAnimationFrame(() => {
-    if (latestRacePlayers) renderRace(latestRacePlayers);
-    raceRenderScheduled = false;
-  });
-}
-
-function createLaneElements() {
-  const lane = document.createElement("div");
-  lane.className = "lane";
-
-  const train = document.createElement("div");
-  train.className = "player-train";
-
-  const name = document.createElement("span");
-  name.className = "player-name";
-
-  const emoji = document.createElement("span");
-  emoji.className = "player-emoji";
-
-  train.appendChild(name);
-  train.appendChild(emoji);
-  lane.appendChild(train);
-
-  return { lane, train, name, emoji };
-}
-
-function renderRace(players) {
-  if (!raceTrack) return;
-
-  const sorted = Object.entries(players || {})
-    .filter(([, p]) => p && p.online && p.emoji)
-    .sort(([, a], [, b]) => (b.pos || 0) - (a.pos || 0))
-    .map(([id, p]) => ({ id, ...p }));
-
-  const trackH = raceTrack.clientHeight || FALLBACK_TRACK_H;
-  const trackW = raceTrack.clientWidth  || FALLBACK_TRACK_W;
-
-  const maxLanes = Math.max(1, Math.floor(trackH / LANE_HEIGHT));
-  const visible = sorted.slice(0, maxLanes);
-  const hiddenCount = sorted.length - visible.length;
-
-  const visibleIds = new Set(visible.map(p => p.id));
-
-  playerElements.forEach((els, id) => {
-    if (!visibleIds.has(id)) {
-      els.lane.remove();
-      playerElements.delete(id);
+    #countdownLabel{
+      font-size:2.5rem; color:#ffd60a; font-weight:bold;
+      letter-spacing:4px; margin-bottom:30px;
     }
-  });
-
-  const maxLeft = Math.max(100, trackW - RACE_LINE_OFFSET);
-
-  visible.forEach((player, index) => {
-    let els = playerElements.get(player.id);
-    if (!els) {
-      els = createLaneElements();
-      els.lane.style.transition = "none";
-      els.train.style.transition = "none";
-      els.lane.style.top = `${index * LANE_HEIGHT}px`;
-      els.train.style.left = `${Math.min(player.pos || 0, 1) * maxLeft}px`;
-      raceTrack.appendChild(els.lane);
-      requestAnimationFrame(() => {
-        els.lane.style.transition = "";
-        els.train.style.transition = "";
-      });
-      playerElements.set(player.id, els);
+    #countdownNumber{
+      font-size:clamp(12rem, 32vw, 26rem);
+      font-weight:bold; color:#e94560; line-height:1;
+      text-shadow:0 0 40px rgba(233,69,96,.6);
+      animation:countdownPop 1s infinite;
+    }
+    @keyframes countdownPop {
+      0%   { transform: scale(0.75); opacity:.6; }
+      30%  { transform: scale(1.15); opacity:1; }
+      100% { transform: scale(1);    opacity:.9; }
     }
 
-    els.name.textContent = player.nick;
-    els.emoji.textContent = player.emoji;
-    els.lane.style.top = `${index * LANE_HEIGHT}px`;
-    els.train.style.left = `${Math.min(player.pos || 0, 1) * maxLeft}px`;
-  });
-
-  if (raceHint) {
-    if (hiddenCount > 0) {
-      const word = declOfNum(hiddenCount, ["участник", "участника", "участников"]);
-      raceHint.textContent = `… и ещё ${hiddenCount} ${word}`;
-      raceHint.hidden = false;
-    } else {
-      raceHint.hidden = true;
+    /* === ГОНКА === */
+    #raceTrack{
+      position:relative; width:100%; height:90vh;
+      border:2px solid #4a4a4a; border-radius:12px;
+      overflow:hidden; background:#111;
+      margin-top:20px;
     }
-  }
-}
+    .lane{
+      position:absolute; left:0; right:0; height:40px;
+      display:flex; align-items:center; padding-left:20px;
+      border-bottom:1px solid rgba(255,255,255,.08);
+      transition:top .5s ease-out;
+    }
+    .player-train{
+      display:flex; align-items:center; gap:8px;
+      position:relative;
+      transition:left .5s ease-out;
+      will-change:left;
+    }
+    .player-name{
+      background:rgba(255,255,255,.15);
+      color:white; padding:4px 10px; border-radius:15px;
+      font-weight:bold; font-size:.95rem; min-width:80px; text-align:center;
+      white-space:nowrap;
+    }
+    .player-emoji{
+      font-size:1.8rem; width:36px; height:36px;
+      display:flex; align-items:center; justify-content:center;
+    }
+    #finishLine{
+      position:absolute; right:0; top:0; bottom:0; width:4px;
+      background:#ffd60a; z-index:2;
+    }
+    #raceHint{
+      position:absolute; bottom:10px; right:15px;
+      background:rgba(0,0,0,.7); color:#ffd60a;
+      padding:6px 14px; border-radius:8px;
+      font-size:1rem; font-weight:bold; z-index:3;
+    }
 
-async function endGameByTime() {
-  clearGameIntervals();
+    /* === РЕЗУЛЬТАТЫ === */
+    #pjResults h1{font-size:3rem; margin-bottom:20px;}
+    #podium{display:flex; justify-content:center; gap:40px; margin-top:20px;}
+    .place{text-align:center;}
+    .place-1{font-size:3rem; color:#ffd60a;}
+    .place-2{font-size:2.2rem; color:#c0c0c0;}
+    .place-3{font-size:1.8rem; color:#cd7f32;}
+    .place span{display:block; font-size:.8em; opacity:.8;}
 
-  await runTransaction(roomRef(), (r) => {
-    if (!r) return r;
-    r.status = "finished";
+    #resultsList{
+      display:grid;
+      grid-template-columns:repeat(3, 1fr);
+      gap:6px 16px;
+      margin:20px auto 10px;
+      max-width:1200px;
+      padding:0; list-style:none; text-align:left;
+    }
+    #resultsList li{
+      padding:6px 12px; background:rgba(255,255,255,.05);
+      border-radius:6px; font-size:1rem;
+      display:flex; align-items:center; gap:8px;
+    }
+    .results-place{color:#ffd60a; font-weight:bold; min-width:32px;}
+    .results-nick{flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+    .results-emoji{font-size:1.3rem;}
+    #resultsPaginator{text-align:center; color:#aaa; margin-top:6px; font-size:.95rem;}
 
-    const sorted = Object.values(r.players || {})
-      .filter(p => p && p.online)
-      .sort((a, b) => (b.pos || 0) - (a.pos || 0));
+    .btnBackToPanel{
+      margin-top:30px; padding:12px 30px; font-size:1.1rem;
+      background:#4a4a4a; color:white; border:none;
+      border-radius:8px; cursor:pointer;
+    }
+  </style>
+</head>
+<body>
 
-    r.results = sorted.map(p => ({ nick: p.nick, emoji: p.emoji }));
-    return r;
-  });
-}
+<header>
+  <h1>Голосовая гонка · Ведущий</h1>
+  <span id="roomBadge">Комната: game</span>
+</header>
 
-// === ПОДПИСКА ===
-window.addEventListener("load", async () => {
-  if (controlSection) controlSection.hidden = false;
-  if (roomBadge) roomBadge.textContent = "Комната: game";
+<section id="control" hidden>
+  <button id="btnProjector">Проектор</button>
+  <button id="btnStart" class="primary" disabled>Старт</button>
+  <button id="btnReset" class="secondary">Сброс</button>
+  <button id="btnNewRound" class="secondary">Новый раунд</button>
+</section>
 
-  try {
-    await createRoom();
-    console.log("[host] Комната создана");
-  } catch (e) {
-    console.error("[host] Не удалось создать комнату:", e);
-  }
+<div class="status">
+  <span id="roundStatus">ЛОББИ</span> · время <span id="timer">60</span> с
+</div>
+<h2>Участники (<span id="count">0</span>)</h2>
+<ul id="playerList"></ul>
 
-  try {
-    unsub = onValue(roomRef(), (snap) => {
-      const data = snap.val() || { status: "lobby", countdown: 0, players: {}, timeLeft: 60 };
-      currentStatus = data.status;
+<div id="projectorView">
+  <div id="pjLobby">
+    <button class="btnBackToPanel">← Назад к панели</button>
+    <h1 style="font-size:2.8rem;">ГОЛОСОВАЯ ГОНКА</h1>
+    <div id="qrContainer" style="margin: 20px auto; width: 260px; height: 260px; display: flex; align-items: center; justify-content: center; background: white; border-radius: 12px; overflow: hidden;">
+    </div>
+    <p style="font-size:1.2rem; color:#aaa;">Отсканируйте камерой телефона</p>
+    <ul id="pjLobbyList"></ul>
+  </div>
 
-      renderPanel(data);
+  <!-- ОБРАТНЫЙ ОТСЧЁТ -->
+  <div id="pjCountdown" hidden>
+    <div id="countdownLabel">ПРИГОТОВЬТЕСЬ</div>
+    <div id="countdownNumber">5</div>
+  </div>
 
-      if (currentView === "lobby") renderLobbyList(data.players);
+  <div id="pjRace" hidden>
+    <div id="raceTrack">
+      <div id="finishLine"></div>
+      <div id="raceHint" hidden></div>
+    </div>
+  </div>
 
-      if (data.status === "countdown") {
-        if (currentView !== "countdown") setView("countdown");
-        updateCountdownDisplay(data.countdown || 0);
-        // Если ведущий обновил страницу посреди отсчёта — перезапускаем таймер
-        if (!countdownTimer && (data.countdown || 0) > 0) {
-          startCountdown();
-          console.log("[host] Отсчёт восстановлен после обновления");
-        }
-      } else if (data.status === "racing") {
-        clearCountdownInterval();
-        if (!isGameRunning) startGameLogic();
-        if (currentView !== "race") setView("race");
-        scheduleRenderRace(data.players);
-      } else if (data.status === "finished") {
-        clearGameIntervals();
-        showResults(data.results);
-      } else if (data.status === "lobby") {
-        if (currentView !== "lobby") setView("lobby");
-      }
-    });
-    console.log("[host] Подписка активна");
-  } catch (e) {
-    console.error("[host] Не удалось подписаться:", e);
-  }
-});
+  <div id="pjResults" hidden>
+    <h1>🏁 РЕЗУЛЬТАТЫ 🏁</h1>
+    <div id="podium">
+      <div class="place place-1"><span>1 место</span></div>
+      <div class="place place-2"><span>2 место</span></div>
+      <div class="place place-3"><span>3 место</span></div>
+    </div>
+    <ul id="resultsList"></ul>
+    <div id="resultsPaginator"></div>
+    <button class="btnBackToPanel">← Назад к панели</button>
+  </div>
+</div>
 
-window.addEventListener("beforeunload", () => {
-  if (unsub) { try { unsub(); } catch (_) {} }
-  clearGameIntervals();
-  clearResultsTimer();
-});
+<script type="module" src="script.js"></script>
+</body>
+</html>

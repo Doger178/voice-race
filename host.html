@@ -4,45 +4,173 @@
   <meta charset="UTF-8">
   <title>Голосовая гонка · Ведущий</title>
   <style>
-    body {
-      background-color: #1a1a2e;
-      color: white;
-      font-family: Arial, sans-serif;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      height: 100vh;
-      margin: 0;
-      text-align: center;
-    }
-    h1 { font-size: 3rem; margin-bottom: 20px; }
-    p { font-size: 1.5rem; margin-bottom: 20px; }
-    img { border-radius: 12px; max-width: 90vw; }
-    button {
-      padding: 12px 24px;
-      font-size: 1.2rem;
-      background: #e94560;
-      color: white;
-      border: none;
-      border-radius: 8px;
-      cursor: pointer;
-      margin-top: 20px;
-    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:system-ui,sans-serif;background:#1a1a2e;color:#eee;padding:20px}
+    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
+    button{font-size:1rem;padding:.6rem 1.4rem;margin:.4rem;border:none;border-radius:8px;cursor:pointer;background:#0f3460;color:#fff}
+    button:disabled{opacity:.4;cursor:default}
+    button.primary{background:#e94560}
+    .status{font-size:1.2rem;margin:10px 0}
+    #playerList{list-style:none;margin-top:12px}
+    #playerList li{padding:6px 10px;border-bottom:1px solid #333;display:flex;justify-content:space-between}
+    .online{color:#4cc9f0}
+    .offline{color:#888}
+    #projectorView{position:fixed;inset:0;background:#16213e;display:none;align-items:center;justify-content:center;flex-direction:column;padding:40px}
+    canvas{background:#fff;border-radius:12px}
+    #lobbyList{list-style:none;margin-top:20px;font-size:1.3rem}
+    .lane{position:absolute;left:4%;right:10%;height:46px;margin-bottom:16px;display:flex;align-items:center}
+    .car{font-size:2.2rem;display:inline-block;transition:transform .18s linear;transform:translateX(calc(var(--x)*1%))}
+    .nick{margin-left:.7rem;font-weight:600}
+    #finishLine{position:absolute;right:5%;top:0;bottom:0;width:7px;background:repeating-linear-gradient(#e94560 0 12px,#fff 12px 24px)}
+    #raceTimer{font-size:3rem;margin-top:18px}
+    #podium li{font-size:1.5rem;margin:8px 0}
+    .podium-1{color:#ffd60a}.podium-2{color:#c0c0c0}.podium-3{color:#cd7f32}
   </style>
 </head>
 <body>
 
-  <div>
-    <h1>ГОЛОСОВАЯ ГОНКА</h1>
-    
-    <!-- СТАТИЧНЫЙ QR-КОД -->
-    <!-- Убедись, что файл qr.png лежит в той же папке на GitHub! -->
-    <img src="qr.png" alt="QR-код для входа" width="300" height="300">
-    
-    <p>Отсканируйте камерой телефона</p>
-    
-    <button onclick="window.location.href='host.html'">← Назад к панели</button>
-  </div>
+<!-- ===== ПАНЕЛЬ ВЕДУЩЕГО ===== -->
+<header>
+  <h1>Голосовая гонка · Ведущий</h1>
+  <span id="roomBadge">Комната: game</span>
+</header>
 
+<section id="control">
+  <div>
+    <button id="btnProjector">Проектор</button>
+    <button id="btnStart" class="primary" disabled>Старт</button>
+    <button id="btnReset">Сброс</button>
+    <button id="btnNewRound">Новый раунд</button>
+  </div>
+  <div class="status"><span id="roundStatus">ЛОББИ</span> · время <span id="timer">60</span> с</div>
+  <h2>Участники (<span id="count">0</span>)</h2>
+  <ul id="playerList"></ul>
+</section>
+
+<!-- ===== ВСТРОЕННЫЙ ПРОЕКТОР ===== -->
+<div id="projectorView">
+  <div id="pjLobby">
+    <h1 style="font-size:2.4rem">ГОЛОСОВАЯ ГОНКА</h1>
+    
+    <!-- СТАТИЧНЫЙ QR-КОД (работает мгновенно) -->
+    <img alt="QR-код для входа" width="300" height="300" style="border-radius:12px;margin-bottom:12px" id="01a290cd-92e0-7c3a-835d-fdbad1044fc9">
+    
+    <p style="margin-top:12px">Отсканируйте камерой телефона</p>
+    <ul id="pjLobbyList"></ul>
+  </div>
+  
+  <div id="pjRace" hidden>
+    <div id="pjTrackWrap" style="position:relative;height:72vh;width:92%;border:3px solid #0f3460;border-radius:12px;overflow:hidden;background:#16213e">
+      <div id="pjTracks"></div>
+      <div id="finishLine"></div>
+    </div>
+    <div id="pjRaceTimer">60</div>
+  </div>
+  
+  <div id="pjResults" hidden>
+    <h1 style="font-size:2.4rem">РЕЗУЛЬТАТЫ</h1>
+    <ol id="pjPodium"></ol>
+  </div>
+  
+  <button id="btnBackToPanel" style="margin-top:24px">← Назад к панели</button>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
+import { getDatabase, ref, set, onValue, off, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCfASPPuHdS0giEpo4gtdJ5ROAuJNnBrgs",
+  authDomain: "doger-voice.firebaseapp.com",
+  databaseURL: "https://doger-voice-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "doger-voice",
+  storageBucket: "doger-voice.firebasestorage.app",
+  messagingSenderId: "683084513075",
+  appId: "1:683084513075:web:039823bace890cd6350846"
+};
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+// ФИКСИРОВАННАЯ КОМНАТА
+const ROOM_ID = "game";
+const roomRef = () => ref(db, "rooms/" + ROOM_ID);
+
+// Функции Firebase
+async function createRoom() {
+  await set(roomRef(), { status: "lobby", timeLeft: 60, players: {}, results: [] });
+}
+async function startRace() {
+  await runTransaction(roomRef(), (r) => {
+    if (!r) return r;
+    r.status = "racing"; r.timeLeft = 60; r.results = [];
+    Object.keys(r.players || {}).forEach(k => r.players[k].pos = 0);
+    return r;
+  });
+}
+async function resetRoom() {
+  await runTransaction(roomRef(), (r) => {
+    if (!r) return r;
+    r.status = "lobby"; r.timeLeft = 60; r.results = [];
+    Object.keys(r.players || {}).forEach(k => { r.players[k].pos = 0; r.players[k].online = false; });
+    return r;
+  });
+}
+function finishByTime(players) {
+  const sorted = Object.entries(players).sort((a, b) => (b[1].pos || 0) - (a[1].pos || 0)).slice(0, 3)
+    .map(([k, p], i) => ({ nick: p.nick, place: i + 1, pos: p.pos || 0 }));
+  set(ref(db, "rooms/" + ROOM_ID + "/results"), sorted);
+  set(ref(db, "rooms/" + ROOM_ID + "/status"), "finished");
+}
+function tickTime(sec) { set(ref(db, "rooms/" + ROOM_ID + "/timeLeft"), sec); }
+
+// Подписка на изменения в базе данных
+function subscribe(cb) {
+  return onValue(roomRef(), (snap) => {
+    const room = snap.val() || { status: "lobby", players: {}, results: [], timeLeft: 60 };
+    cb(room);
+  });
+}
+
+// КНОПКИ УПРАВЛЕНИЯ
+document.getElementById("btnProjector").onclick = () => {
+  document.getElementById("projectorView").style.display = "flex";
+};
+document.getElementById("btnBackToPanel").onclick = () => {
+  document.getElementById("projectorView").style.display = "none";
+};
+document.getElementById("btnStart").onclick = async () => { await startRace(); };
+document.getElementById("btnReset").onclick = async () => { clearInterval(window.countdownTimer); await resetRoom(); };
+document.getElementById("btnNewRound").onclick = async () => { clearInterval(window.countdownTimer); await resetRoom(); };
+
+// Инициализация при загрузке страницы
+window.addEventListener("load", async () => {
+  try {
+    await createRoom();
+    el("#roomBadge").textContent = "Комната: game";
+    document.getElementById("control").hidden = false;
+    
+    // Подключаемся к базе данных
+    subscribe(renderPanel);
+  } catch (e) {
+    console.error(e);
+  }
+});
+
+const el = (s) => document.querySelector(s);
+
+function renderPanel(room) {
+  const players = room.players || {};
+  el("#count").textContent = Object.values(players).filter(p => p.online).length;
+  const ul = el("#playerList"); ul.innerHTML = "";
+  Object.entries(players).forEach(([id, p]) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span>${p.nick}</span><span class="${p.online ? 'online' : 'offline'}">${p.online ? "🟢" : "⚪"}</span>`;
+    ul.appendChild(li);
+  });
+  el("#roundStatus").textContent = { lobby: "ЛОББИ", racing: "ГОНКА", finished: "ФИНИШ" }[room.status] || "ЛОББИ";
+  el("#timer").textContent = Math.max(0, Math.round(room.timeLeft || 60));
+  el("#btnStart").disabled = room.status !== "lobby" || Object.values(players).every(p => !p.online);
+}
+</script>
 </body>
 </html>

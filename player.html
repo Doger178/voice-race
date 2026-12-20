@@ -105,7 +105,7 @@ function selectEmoji(emoji, nick) {
   event.target.classList.add("selected");
   myEmoji = emoji;
   
-  // Сохраняем выбранный эмодзи в базу
+  // Сохраняем выбранный эмодзи в базу данных
   set(ref(db, "rooms/game/players/" + playerId + "/emoji"), emoji);
 }
 
@@ -156,7 +156,13 @@ async function startMic() {
           // Увеличиваем позицию пропорционально громкости
           const newPos = Math.min(currentPos + level * 0.02, 1); // Максимальная позиция = 1 (финиш)
           
-          set(ref(db, "rooms/game/players/" + playerId + "/pos"), newPos);
+          // ОБНОВЛЯЕМ ВСЕ ПОЛЯ ИГРОКА, ВКЛЮЧАЯ СТАТУС ОНЛАЙН!
+          set(ref(db, "rooms/game/players/" + playerId), {
+            nick: p ? p.nick : "Игрок",
+            emoji: myEmoji,
+            pos: newPos,
+            online: true // <-- ВАЖНО: Отправляем статус онлайн, чтобы ведущий разблокировал кнопку Старт
+          });
         }, { onlyOnce: true });
       }
       

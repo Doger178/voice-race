@@ -15,6 +15,23 @@
     .emoji-btn.selected{border:4px solid #e94560; transform:scale(1.1);}
     #micLevel{height:10px; background:rgba(0,255,0,0.3); margin-top:20px; border-radius:5px; width:0%;}
     #status{margin-top:20px; font-size:1.2rem; min-height:30px;}
+
+    #raceMsg{
+      font-size:2.5rem; color:#e94560; font-weight:bold;
+      margin:30px 0 10px; animation:pulse 1s infinite;
+    }
+    #raceSubMsg{
+      font-size:1.8rem; color:#ffd60a; font-weight:bold;
+      margin-bottom:20px;
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50%      { transform: scale(1.08); }
+    }
+
+    #finishMsg h2{font-size:2.2rem; margin-bottom:10px;}
+    #finishPlace{font-size:3.5rem; color:#ffd60a; font-weight:bold; margin-top:20px;}
+    #finishEmoji{font-size:4rem; margin-top:15px;}
   </style>
 </head>
 <body>
@@ -34,8 +51,19 @@
 </div>
 
 <div id="gameScreen" hidden>
-  <h2>Ожидание старта...</h2>
+  <h2 id="gameTitle">Ожидание старта...</h2>
+
+  <div id="raceMsg" hidden>🚀 ГОНКА НАЧАЛАСЬ!</div>
+  <div id="raceSubMsg" hidden>ОРИТЕ НА ТЕЛЕФОН!</div>
+
   <div id="micLevel"></div>
+
+  <div id="finishMsg" hidden>
+    <h2>🏁 ИГРА ОКОНЧЕНА</h2>
+    <p id="finishPlace"></p>
+    <p id="finishEmoji"></p>
+  </div>
+
   <p id="status"></p>
 </div>
 
@@ -59,11 +87,15 @@ const EMOJIS = ["😀","😎","🤖","🦁","🐸","🐻","🐼","🦄","🐯","
 
 let playerId = null;
 let myEmoji = "";
+let myNick = "";
 let updateInterval = null;
 let micStream = null;
 let audioCtx = null;
+let currentStatus = "lobby";
+let statusUnsub = null;
 
-// === ЭТАП 1: ВХОД ===
+const roomRef = ref(db, "rooms/game");
+
 document.getElementById("btnJoin").onclick = async () => {
   const nick = document.getElementById("nickInput").value.trim();
   if (!nick) {
@@ -73,6 +105,7 @@ document.getElementById("btnJoin").onclick = async () => {
   document.getElementById("errorMsg").textContent = "";
 
   playerId = Math.random().toString(36).substr(2, 8);
+  myNick = nick;
 
   await set(ref(db, "rooms/game/players/" + playerId), {
     nick: nick,
@@ -83,10 +116,10 @@ document.getElementById("btnJoin").onclick = async () => {
 
   document.getElementById("joinScreen").hidden = true;
   document.getElementById("emojiScreen").hidden = false;
-  generateEmojiGrid(nick);
+  generateEmojiGrid();
 };
 
-function generateEmojiGrid(nick) {
+function generateEmojiGrid() {
   const grid = document.getElementById("emojiGrid");
   grid.innerHTML = "";
   EMOJIS.forEach(emoji => {
@@ -110,9 +143,50 @@ document.getElementById("btnReady").onclick = () => {
   document.getElementById("emojiScreen").hidden = true;
   document.getElementById("gameScreen").hidden = false;
   startMic();
+  listenRoomStatus();
 };
 
-// === ЭТАП 2: МИКРОФОН И ГОНКА ===
+function listenRoomStatus() {
+  if (statusUnsub) statusUnsub();
+
+  statusUnsub = onValue(roomRef, (snap) => {
+    const data = snap.val();
+    if (!data) return;
+
+    const newStatus = data.status;
+    if (newStatus === currentStatus) return;
+
+    if (newStatus === "racing") {
+      document.getElementById("raceMsg").hidden = false;
+      document.getElementById("raceSubMsg").hidden = false;
+      document.getElementById("finishMsg").hidden = true;
+      document.getElementById("gameTitle").textContent = "ГОНКА!";
+    } else if (newStatus === "finished") {
+      const players = data.players || {};
+      const sorted = Object.entries(players)
+        .filter(([k, p]) => p && p.emoji && p.online)
+        .sort((a, b) => ((b[1].pos || 0) - (a[1].pos || 0)));
+
+      const myIndex = sorted.findIndex(([k]) => k === playerId);
+      const place = myIndex >= 0 ? myIndex + 1 : "-";
+
+      document.getElementById("finishMsg").hidden = false;
+      document.getElementById("finishPlace").textContent = `Ваше место: ${place}`;
+      document.getElementById("finishEmoji").textContent = myEmoji;
+      document.getElementById("raceMsg").hidden = true;
+      document.getElementById("raceSubMsg").hidden = true;
+      document.getElementById("gameTitle").textContent = "ФИНИШ";
+    } else if (newStatus === "lobby") {
+      document.getElementById("raceMsg").hidden = true;
+      document.getElementById("raceSubMsg").hidden = true;
+      document.getElementById("finishMsg").hidden = true;
+      document.getElementById("gameTitle").textContent = "Ожидание старта...";
+    }
+
+    currentStatus = newStatus;
+  });
+}
+
 async function startMic() {
   try {
     micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -139,10 +213,11 @@ async function startMic() {
       if (tick >= 10) {
         tick = 0;
 
+        if (currentStatus !== "racing") return;
+
         onValue(ref(db, "rooms/game/players/" + playerId), (snap) => {
           const p = snap.val();
 
-          // ✅ Нас удалили (ведущий нажал «Сброс») — выходим на экран входа
           if (!p) {
             stopMic();
             document.getElementById("gameScreen").hidden = true;
@@ -150,6 +225,8 @@ async function startMic() {
             document.getElementById("errorMsg").textContent = "Игра сброшена ведущим. Войдите заново.";
             playerId = null;
             myEmoji = "";
+            myNick = "";
+            currentStatus = "lobby";
             return;
           }
 

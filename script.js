@@ -72,13 +72,10 @@ async function createRoom() {
 // === СТАРТ ГОНКИ (ИСПРАВЛЕНО) ===
 async function startRace() {
   try {
+    // Меняем статус в базе данных
     await runTransaction(roomRef(), (data) => {
-      // Если комнаты еще нет в базе, создаем её структуру
-      if (!data) {
-        return { status: "racing", timeLeft: 60, players: {}, results: [] };
-      }
+      if (!data) return { status: "racing", timeLeft: 60, players: {}, results: [] };
       
-      // Меняем статус на racing и обнуляем позиции всех игроков
       data.status = "racing"; 
       data.timeLeft = 60; 
       data.results = [];
@@ -88,12 +85,13 @@ async function startRace() {
       return data;
     });
     
-    // Сразу запускаем логику гонки после успешной транзакции
+    // Сразу после успешной транзакции запускаем логику гонки и отрисовку
     startGameLogic();
     console.log("Гонка запущена!");
+    
   } catch (error) {
     console.error("Ошибка запуска гонки:", error);
-    alert("Не удалось запустить гонку. Проверьте подключение.");
+    alert("Не удалось запустить гонку.");
   }
 }
 
@@ -169,7 +167,7 @@ function startGameLogic() {
   isGameRunning = true;
   let elapsed = 0;
   
-  // Таймер гонки (60 секунд)
+  // Таймер обратного отсчета (60 секунд)
   gameInterval = setInterval(() => {
     elapsed++;
     runTransaction(roomRef(), (r) => {
@@ -184,13 +182,12 @@ function startGameLogic() {
     }
   }, 1000);
   
-  // === ГЛАВНОЕ ИСПРАВЛЕНИЕ ===
-  // Обновление позиций игроков раз в секунду И ПЕРЕРИСОВКА ТРЕКОВ
+  // Интервал перерисовки трека (движение поездов)
   updateInterval = setInterval(() => {
     onValue(roomRef(), (snap) => {
       const data = snap.val();
       if (data && data.status === "racing") {
-        renderRace(data.players); // <-- ЭТОЙ СТРОКИ НЕ БЫЛО!
+        renderRace(data.players); // Рисуем дорожки сверху вниз
       }
     });
   }, 1000);
@@ -274,9 +271,9 @@ window.addEventListener("load", async () => {
     
     if (data.status === "racing") {
       if (!isGameRunning) {
-        startGameLogic();
+        startGameLogic(); // Запускаем интервалы при старте из базы
       }
-      renderRace(data.players);
+      renderRace(data.players); // Отрисовываем трек сразу при получении статуса racing
     } else if (data.status === "finished") {
       clearInterval(gameInterval);
       clearInterval(updateInterval);

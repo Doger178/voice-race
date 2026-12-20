@@ -31,7 +31,7 @@
 
 <!-- ===== ПАНЕЛЬ ВЕДУЩЕГО ===== -->
 <header>
-  <h1>Г2олосовая гонка · Ведущий</h1>
+  <h1>Г1олосовая гонка · Ведущий</h1>
   <span id="roomBadge">Комната: game</span>
 </header>
 
@@ -76,7 +76,6 @@
   
   <button id="btnBackToPanel" style="margin-top:24px; padding:10px 20px;">← Назад к панели</button>
 </div>
-
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
 import { getDatabase, ref, set, onValue, off, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
@@ -97,14 +96,16 @@ const db = getDatabase(app);
 const ROOM_ID = "game";
 const roomRef = () => ref(db, "rooms/" + ROOM_ID);
 
-// Функции Firebase
+// Функции управления игрой
 async function createRoom() {
   await set(roomRef(), { status: "lobby", timeLeft: 60, players: {}, results: [] });
 }
 async function startRace() {
   await runTransaction(roomRef(), (r) => {
     if (!r) return r;
-    r.status = "racing"; r.timeLeft = 60; r.results = [];
+    r.status = "racing"; 
+    r.timeLeft = 60; 
+    r.results = [];
     Object.keys(r.players || {}).forEach(k => r.players[k].pos = 0);
     return r;
   });
@@ -112,7 +113,9 @@ async function startRace() {
 async function resetRoom() {
   await runTransaction(roomRef(), (r) => {
     if (!r) return r;
-    r.status = "lobby"; r.timeLeft = 60; r.results = [];
+    r.status = "lobby"; 
+    r.timeLeft = 60; 
+    r.results = [];
     Object.keys(r.players || {}).forEach(k => { r.players[k].pos = 0; r.players[k].online = false; });
     return r;
   });
@@ -123,11 +126,11 @@ function finishByTime(players) {
   set(ref(db, "rooms/" + ROOM_ID + "/results"), sorted);
   set(ref(db, "rooms/" + ROOM_ID + "/status"), "finished");
 }
-function tickTime(sec) { set(ref(db, "rooms/" + ROOM_ID + "/timeLeft"), sec); }
 
 // КНОПКИ УПРАВЛЕНИЯ
 document.getElementById("btnProjector").onclick = () => {
   document.getElementById("projectorView").style.display = "flex";
+  showLobby();
 };
 document.getElementById("btnBackToPanel").onclick = () => {
   document.getElementById("projectorView").style.display = "none";
@@ -136,6 +139,37 @@ document.getElementById("btnStart").onclick = async () => { await startRace(); }
 document.getElementById("btnReset").onclick = async () => { clearInterval(window.countdownTimer); await resetRoom(); };
 document.getElementById("btnNewRound").onclick = async () => { clearInterval(window.countdownTimer); await resetRoom(); };
 
+// === Переключение экранов проектора ===
+function showLobby() {
+  document.getElementById("pjLobby").hidden = false;
+  document.getElementById("pjRace").hidden = true;
+  document.getElementById("pjResults").hidden = true;
+}
+function showRace() {
+  document.getElementById("pjLobby").hidden = true;
+  document.getElementById("pjRace").hidden = false;
+  document.getElementById("pjResults").hidden = true;
+}
+function showResults() {
+  document.getElementById("pjLobby").hidden = true;
+  document.getElementById("pjRace").hidden = true;
+  document.getElementById("pjResults").hidden = false;
+}
+
+// Таймер гонки для проектора
+function startCountdown() {
+  let timeLeft = 60;
+  tickTime(timeLeft);
+  window.countdownTimer = setInterval(() => {
+    timeLeft--;
+    tickTime(timeLeft);
+    if (timeLeft <= 0) {
+      clearInterval(window.countdownTimer);
+      // Здесь можно добавить автоматический финиш, если нужно
+    }
+  }, 1000);
+}
+
 // Инициализация при загрузке страницы
 window.addEventListener("load", async () => {
   try {
@@ -143,10 +177,22 @@ window.addEventListener("load", async () => {
     el("#roomBadge").textContent = "Комната: game";
     document.getElementById("control").hidden = false;
     
-    // Подключаемся к базе данных и обновляем список игроков
+    // Слушаем изменения в базе данных
     const unsub = onValue(roomRef(), (snap) => {
       const room = snap.val() || { status: "lobby", players: {}, results: [], timeLeft: 60 };
+      
+      // Обновляем главную панель
       renderPanel(room);
+      
+      // Переключаем экраны ПРОЕКТОРА в зависимости от статуса
+      if (room.status === "racing") {
+        showRace();
+        startCountdown(); // Запускаем таймер гонки
+      } else if (room.status === "finished") {
+        showResults();
+      } else {
+        showLobby(); // Лобби
+      }
     });
     window.unsubscribe = unsub;
   } catch (e) {
@@ -154,8 +200,7 @@ window.addEventListener("load", async () => {
   }
 });
 
-const el = (s) => document.querySelector(s);
-
+// Функция для главной панели (список игроков)
 function renderPanel(room) {
   const players = room.players || {};
   el("#count").textContent = Object.values(players).filter(p => p.online).length;
@@ -170,6 +215,9 @@ function renderPanel(room) {
   el("#timer").textContent = Math.max(0, Math.round(room.timeLeft || 60));
   el("#btnStart").disabled = room.status !== "lobby" || Object.values(players).every(p => !p.online);
 }
+
+const el = (s) => document.querySelector(s);
 </script>
+
 </body>
 </html>

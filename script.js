@@ -48,6 +48,7 @@ const pjLobbyList  = el("pjLobbyList");
 const projectorView = el("projectorView");
 const controlSection = el("control");
 const countdownNumber = el("countdownNumber");
+const pjRaceTimer = el("pjRaceTimer");
 
 // === КОНСТАНТЫ ===
 const LANE_HEIGHT = 40;
@@ -117,7 +118,6 @@ function updateCountdownDisplay(n) {
   const val = n > 0 ? n : "GO!";
   if (countdownNumber.textContent !== String(val)) {
     countdownNumber.textContent = val;
-    // Перезапускаем анимацию «пульса» на каждом новом числе
     countdownNumber.style.animation = "none";
     void countdownNumber.offsetHeight;
     countdownNumber.style.animation = "";
@@ -194,7 +194,6 @@ async function startRace() {
   clearResultsTimer();
   clearPlayerElements();
 
-  // 1. Ставим статус "countdown" и countdown = 5
   await runTransaction(roomRef(), (data) => {
     if (!data) {
       return { status: "countdown", countdown: COUNTDOWN_FROM, timeLeft: 60, players: {}, results: [] };
@@ -513,12 +512,16 @@ window.addEventListener("load", async () => {
 
       renderPanel(data);
 
+      // === Таймер гонки на проекторе ===
+      if (pjRaceTimer && data.status === "racing") {
+        pjRaceTimer.textContent = Math.max(0, Math.round(data.timeLeft || 60));
+      }
+
       if (currentView === "lobby") renderLobbyList(data.players);
 
       if (data.status === "countdown") {
         if (currentView !== "countdown") setView("countdown");
         updateCountdownDisplay(data.countdown || 0);
-        // Если ведущий обновил страницу посреди отсчёта — перезапускаем таймер
         if (!countdownTimer && (data.countdown || 0) > 0) {
           startCountdown();
           console.log("[host] Отсчёт восстановлен после обновления");

@@ -5,7 +5,8 @@
   <title>Голосовая гонка · Ведущий</title>
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
-     [hidden]{display:none !important} 
+    [hidden]{display:none !important}
+
     body{font-family:Arial,sans-serif;background:#1a1a2e;color:#eee;padding:20px}
 
     header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
@@ -77,6 +78,20 @@
     }
 
     /* === ГОНКА === */
+    #pjRace{position:relative; padding-top:40px;}
+    #pjRaceTimer{
+      position:absolute;
+      top:6px; left:50%; transform:translateX(-50%);
+      font-size:1.1rem; font-weight:bold;
+      color:#ffd60a;
+      background:rgba(0,0,0,.7);
+      padding:3px 14px;
+      border-radius:20px;
+      letter-spacing:2px;
+      z-index:5;
+      pointer-events:none;
+    }
+
     #raceTrack{
       position:relative; width:100%; height:90vh;
       border:2px solid #4a4a4a; border-radius:12px;
@@ -180,13 +195,13 @@
     <ul id="pjLobbyList"></ul>
   </div>
 
-  <!-- ОБРАТНЫЙ ОТСЧЁТ -->
   <div id="pjCountdown" hidden>
     <div id="countdownLabel">ПРИГОТОВЬТЕСЬ</div>
     <div id="countdownNumber">5</div>
   </div>
 
   <div id="pjRace" hidden>
+    <div id="pjRaceTimer">60</div>
     <div id="raceTrack">
       <div id="finishLine"></div>
       <div id="raceHint" hidden></div>

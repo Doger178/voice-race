@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <title>Г1олосовая гонка · Ведущий</title>
+  <title>Голосовая гонка · Ведущий</title>
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
     body{font-family:system-ui,sans-serif;background:#1a1a2e;color:#eee;padding:20px}
@@ -31,7 +31,7 @@
 
 <!-- ===== ПАНЕЛЬ ВЕДУЩЕГО ===== -->
 <header>
-  <h1>Г1олосовая гонка · Ведущий</h1>
+  <h1>Г2олосовая гонка · Ведущий</h1>
   <span id="roomBadge">Комната: game</span>
 </header>
 
@@ -50,14 +50,16 @@
 <!-- ===== ВСТРОЕННЫЙ ПРОЕКТОР ===== -->
 <div id="projectorView">
   <div id="pjLobby">
-    <h1 style="font-size:2.4rem; margin-bottom: 30px;">ГОЛОСОВАЯ ГОНКА</h1>
-    
-    <!-- СТАТИЧНЫЙ QR-КОД (работает мгновенно, без ошибок) -->
-    <img alt="QR-код для входа" width="300" height="300" style="border-radius:12px;margin-bottom:20px;box-shadow:0 0 10px rgba(0,0,0,0.5)" id="01a290d0-e2fa-7843-b06c-ecdb0409e0b7">
-    
-    <p style="font-size:1.2rem; color:#aaa;">Отсканируйте камерой телефона</p>
-    <ul id="pjLobbyList"></ul>
-  </div>
+  <h1 style="font-size:2.4rem; margin-bottom: 30px;">ГОЛОСОВАЯ ГОНКА</h1>
+  
+  <!-- СТАТИЧНЫЙ QR-КОД -->
+  <!-- Исправлено: добавлен src="qr.png" -->
+  <img src="qr.png" alt="QR-код для входа" width="300" height="300" 
+       style="border-radius:12px;margin-bottom:20px;box-shadow:0 0 10px rgba(0,0,0,0.5); display:block; margin-left:auto; margin-right:auto;">
+  
+  <p style="font-size:1.2rem; color:#aaa;">Отсканируйте камерой телефона</p>
+  <ul id="pjLobbyList"></ul>
+</div>
   
   <div id="pjRace" hidden>
     <div id="pjTrackWrap" style="position:relative;height:72vh;width:92%;border:3px solid #0f3460;border-radius:12px;overflow:hidden;background:#16213e">

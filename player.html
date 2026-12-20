@@ -16,6 +16,22 @@
     #micLevel{height:10px; background:rgba(0,255,0,0.3); margin-top:20px; border-radius:5px; width:0%;}
     #status{margin-top:20px; font-size:1.2rem; min-height:30px;}
 
+    /* === Сообщение о запросе микрофона === */
+    #micPermissionMsg{
+      font-size:1.4rem;
+      color:#4cc9f0;
+      font-weight:bold;
+      padding:16px 20px;
+      margin:20px auto;
+      max-width:500px;
+      background:rgba(76,201,240,.12);
+      border:2px solid rgba(76,201,240,.4);
+      border-radius:12px;
+      animation:pulse 1.4s infinite;
+    }
+    #micPermissionMsg .mic-icon{font-size:1.6em; display:block; margin-bottom:6px;}
+
+    /* === Сообщение о старте гонки === */
     #raceMsg{
       font-size:2.5rem; color:#e94560; font-weight:bold;
       margin:30px 0 10px; animation:pulse 1s infinite;
@@ -29,6 +45,7 @@
       50%      { transform: scale(1.08); }
     }
 
+    /* === Экран финиша === */
     #finishMsg h2{font-size:2.2rem; margin-bottom:10px;}
     #finishPlace{font-size:3.5rem; color:#ffd60a; font-weight:bold; margin-top:20px;}
     #finishEmoji{font-size:4rem; margin-top:15px;}
@@ -38,26 +55,37 @@
 
 <h1>Голосовая гонка</h1>
 
+<!-- ЭКРАН ВХОДА -->
 <div id="joinScreen">
   <input type="text" id="nickInput" placeholder="Ваш ник">
   <button class="primary" id="btnJoin">Войти</button>
   <p id="errorMsg" style="color:red"></p>
 </div>
 
+<!-- ЭКРАН ВЫБОРА ЭМОДЗИ -->
 <div id="emojiScreen" hidden>
   <h2>Выбери свой смайлик:</h2>
   <div id="emojiGrid" class="grid"></div>
   <button class="primary" id="btnReady">Готово!</button>
 </div>
 
+<!-- ЭКРАН ИГРЫ -->
 <div id="gameScreen" hidden>
   <h2 id="gameTitle">Ожидание старта...</h2>
 
+  <!-- Сообщение о запросе доступа к микрофону -->
+  <div id="micPermissionMsg" hidden>
+    <span class="mic-icon">🎤</span>
+    Разрешите доступ к микрофону
+  </div>
+
+  <!-- Сообщение о начале гонки -->
   <div id="raceMsg" hidden>🚀 ГОНКА НАЧАЛАСЬ!</div>
   <div id="raceSubMsg" hidden>ОРИТЕ НА ТЕЛЕФОН!</div>
 
   <div id="micLevel"></div>
 
+  <!-- Экран финиша -->
   <div id="finishMsg" hidden>
     <h2>🏁 ИГРА ОКОНЧЕНА</h2>
     <p id="finishPlace"></p>
@@ -140,10 +168,25 @@ function selectEmoji(emoji, btnEl) {
   set(ref(db, "rooms/game/players/" + playerId + "/emoji"), emoji);
 }
 
-document.getElementById("btnReady").onclick = () => {
+// === ЭТАП 2: ГОТОВНОСТЬ ===
+document.getElementById("btnReady").onclick = async () => {
   if (!myEmoji) { alert("Выбери смайлик!"); return; }
+
   document.getElementById("emojiScreen").hidden = true;
   document.getElementById("gameScreen").hidden = false;
+
+  // ✅ Показываем «Разрешите доступ к микрофону» — но только если доступ ещё НЕ выдан
+  const permMsg = document.getElementById("micPermissionMsg");
+  let alreadyGranted = false;
+  try {
+    if (navigator.permissions && navigator.permissions.query) {
+      const perm = await navigator.permissions.query({ name: "microphone" });
+      alreadyGranted = perm.state === "granted";
+    }
+  } catch (_) { /* API может быть недоступен — тогда показываем сообщение */ }
+
+  permMsg.hidden = alreadyGranted;
+
   startMic();
   listenRoomStatus();
 };
@@ -158,19 +201,19 @@ function listenRoomStatus() {
 
     const players = data.players || {};
 
-    // ✅ ГЛАВНОЕ ИСПРАВЛЕНИЕ:
-    // Проверяем, что мы ещё в списке участников — ДО любых ранних return.
-    // Срабатывает, даже если статус не изменился (lobby → lobby после сброса).
+    // Проверка: удалили ли нас (сброс ведущим) — ДО раннего return по статусу
     if (!playerId || !players[playerId]) {
       stopMic();
       document.getElementById("gameScreen").hidden = true;
       document.getElementById("joinScreen").hidden = false;
       document.getElementById("errorMsg").textContent =
         "Игра сброшена ведущим. Войдите заново.";
-      // Сбрасываем внутренние сообщения, чтобы при следующем входе не мелькали
+
+      // Сбрасываем внутренние сообщения
       document.getElementById("raceMsg").hidden = true;
       document.getElementById("raceSubMsg").hidden = true;
       document.getElementById("finishMsg").hidden = true;
+      document.getElementById("micPermissionMsg").hidden = true;
       document.getElementById("gameTitle").textContent = "Ожидание старта...";
 
       playerId = null;
@@ -215,10 +258,16 @@ function listenRoomStatus() {
   });
 }
 
-// === ЭТАП 2: МИКРОФОН ===
+// === ЭТАП 3: МИКРОФОН ===
 async function startMic() {
+  const permMsg = document.getElementById("micPermissionMsg");
+
   try {
     micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+    // ✅ Доступ получен — скрываем сообщение
+    if (permMsg) permMsg.hidden = true;
+
     audioCtx = new AudioContext();
     const analyser = audioCtx.createAnalyser();
     const source = audioCtx.createMediaStreamSource(micStream);
@@ -230,7 +279,6 @@ async function startMic() {
 
     let tick = 0;
     updateInterval = setInterval(() => {
-      // ✅ Защита от гонки: если микрофон уже остановлен — выходим
       if (!playerId || !audioCtx || audioCtx.state === "closed") return;
 
       analyser.getByteTimeDomainData(dataArray);
@@ -251,7 +299,6 @@ async function startMic() {
           const p = snap.val();
 
           if (!p) {
-            // Дополнительная страховка (основной путь — в listenRoomStatus)
             stopMic();
             document.getElementById("gameScreen").hidden = true;
             document.getElementById("joinScreen").hidden = false;
@@ -279,7 +326,10 @@ async function startMic() {
 
   } catch (e) {
     console.error(e);
-    document.getElementById("status").textContent = "Ошибка доступа к микрофону";
+    // ❌ Доступ не получен — сообщение ОСТАЁТСЯ на экране и подсвечивает проблему
+    document.getElementById("status").textContent =
+      "Ошибка доступа к микрофону. Разрешите его в настройках браузера и обновите страницу.";
+    if (permMsg) permMsg.hidden = false;
   }
 }
 

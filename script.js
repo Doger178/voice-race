@@ -184,12 +184,14 @@ function startGameLogic() {
     }
   }, 1000);
   
-  // Обновление позиций игроков раз в секунду (для отрисовки)
+  // === ГЛАВНОЕ ИСПРАВЛЕНИЕ ===
+  // Обновление позиций игроков раз в секунду И ПЕРЕРИСОВКА ТРЕКОВ
   updateInterval = setInterval(() => {
-    runTransaction(roomRef(), (r) => {
-      if (!r || r.status !== "racing") return r;
-      // Ведущий только читает данные и рисует их на проекторе
-      return r;
+    onValue(roomRef(), (snap) => {
+      const data = snap.val();
+      if (data && data.status === "racing") {
+        renderRace(data.players); // <-- ЭТОЙ СТРОКИ НЕ БЫЛО!
+      }
     });
   }, 1000);
 }

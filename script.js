@@ -52,7 +52,8 @@ const pjRaceTimer = el("pjRaceTimer");
 
 // === КОНСТАНТЫ ===
 const LANE_HEIGHT = 40;
-const RACE_LINE_OFFSET = 100;
+const START_X = 200;            // место под ник позади эмодзи на старте
+const FINISH_X_OFFSET = 40;     // ширина эмодзи + буфер до финиша
 const RESULTS_PAGE_SIZE = 15;
 const RESULTS_PAGE_INTERVAL = 5000;
 const FALLBACK_TRACK_W = 1500;
@@ -442,7 +443,8 @@ function renderRace(players) {
     }
   });
 
-  const maxLeft = Math.max(100, trackW - RACE_LINE_OFFSET);
+  // Позиция эмодзи: START_X на старте, trackW - FINISH_X_OFFSET на финише
+  const maxLeft = Math.max(100, trackW - START_X - FINISH_X_OFFSET);
 
   visible.forEach((player, index) => {
     let els = playerElements.get(player.id);
@@ -451,7 +453,7 @@ function renderRace(players) {
       els.lane.style.transition = "none";
       els.train.style.transition = "none";
       els.lane.style.top = `${index * LANE_HEIGHT}px`;
-      els.train.style.left = `${Math.min(player.pos || 0, 1) * maxLeft}px`;
+      els.train.style.left = `${START_X + Math.min(player.pos || 0, 1) * maxLeft}px`;
       raceTrack.appendChild(els.lane);
       requestAnimationFrame(() => {
         els.lane.style.transition = "";
@@ -463,7 +465,7 @@ function renderRace(players) {
     els.name.textContent = player.nick;
     els.emoji.textContent = player.emoji;
     els.lane.style.top = `${index * LANE_HEIGHT}px`;
-    els.train.style.left = `${Math.min(player.pos || 0, 1) * maxLeft}px`;
+    els.train.style.left = `${START_X + Math.min(player.pos || 0, 1) * maxLeft}px`;
   });
 
   if (raceHint) {

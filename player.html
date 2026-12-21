@@ -12,11 +12,10 @@
     [hidden]{display:none !important}
     body{font-family:'Montserrat', Arial, sans-serif;background:#1a1a2e;color:#eee;text-align:center;padding:20px}
 
-    /* Russo One — заголовки, таймер, отсчёт, крупные сообщения */
+    /* Russo One — заголовки, отсчёт, крупные сообщения */
     h1, h2,
     #countdownLabel,
     #countdownNum,
-    #raceTimer,
     #raceMsg,
     #raceSubMsg,
     #finishPlace {
@@ -112,35 +111,6 @@
       50%      { transform: scale(1.08); }
     }
 
-    /* === Таймер гонки у игрока === */
-    #raceTimer{
-      position:fixed;
-      top:8px; left:50%; transform:translateX(-50%);
-      font-size:1.1rem; font-weight:bold;
-      color:#ffd60a;
-      background:rgba(0,0,0,.75);
-      padding:3px 14px;
-      border-radius:20px;
-      letter-spacing:2px;
-      z-index:100;
-      pointer-events:none;
-      transition:all .2s;
-    }
-    /* Финальные 10 секунд — пульсация */
-    #raceTimer.final-spurt{
-      color:#e94560;
-      background:rgba(233,69,96,.2);
-      border:2px solid #e94560;
-      font-size:1.4rem;
-      padding:5px 18px;
-      box-shadow:0 0 20px rgba(233,69,96,.7);
-      animation:pulseTimer 0.5s infinite;
-    }
-    @keyframes pulseTimer {
-      0%, 100% { transform: translateX(-50%) scale(1); }
-      50%      { transform: translateX(-50%) scale(1.15); }
-    }
-
     /* === Обратный отсчёт у игрока === */
     #countdownMsg{
       margin:20px auto;
@@ -190,7 +160,6 @@
 </div>
 
 <div id="gameScreen" hidden>
-  <div id="raceTimer" hidden>60</div>
   <h2 id="gameTitle">Ожидание старта...</h2>
 
   <div id="micPermissionMsg" hidden>
@@ -235,8 +204,6 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 
-const RACE_DURATION = 60;
-
 const STORAGE_KEYS = {
   playerId: "gg_playerId",
   nick:     "gg_nick",
@@ -265,9 +232,6 @@ let micStream = null;
 let audioCtx = null;
 let currentStatus = "lobby";
 let statusUnsub = null;
-
-// Для локального таймера — момент старта гонки
-let raceStartedAtPlayer = null;
 
 const roomRef = ref(db, "rooms/game");
 
@@ -368,31 +332,9 @@ function listenRoomStatus() {
     const players = data.players || {};
     const newStatus = data.status;
 
-    // ✅ Для локального таймера — обновляем ДО любых ранних return
-    raceStartedAtPlayer = (newStatus === "racing" && data.raceStartedAt)
-      ? data.raceStartedAt
-      : null;
-
-    // ✅ Число отсчёта обновляется каждую секунду, даже пока статус не сменился
+    // Число отсчёта обновляется каждую секунду, даже пока статус не сменился
     if (newStatus === "countdown") {
       updateCountdownDisplay(data.countdown || 0);
-    }
-
-    // ✅ Таймер гонки (видимость и fallback для старых данных)
-    const raceTimerEl = document.getElementById("raceTimer");
-    if (raceTimerEl) {
-      if (newStatus === "racing") {
-        raceTimerEl.hidden = false;
-        if (!data.raceStartedAt) {
-          // Fallback, если raceStartedAt не записан (старая база)
-          const tl = Math.max(0, Math.round(data.timeLeft || RACE_DURATION));
-          raceTimerEl.textContent = tl;
-          raceTimerEl.classList.toggle("final-spurt", tl <= 10 && tl > 0);
-        }
-      } else {
-        raceTimerEl.hidden = true;
-        raceTimerEl.classList.remove("final-spurt");
-      }
     }
 
     // Нас удалили (сброс ведущим)
@@ -417,7 +359,6 @@ function listenRoomStatus() {
       myEmoji = "";
       myNick = "";
       currentStatus = "lobby";
-      raceStartedAtPlayer = null;
       clearSession();
 
       if (statusUnsub) { statusUnsub(); statusUnsub = null; }
@@ -481,21 +422,6 @@ function listenRoomStatus() {
   });
 }
 
-// === ЛОКАЛЬНЫЙ ТАЙМЕР (не зависит от обновлений Firebase) ===
-setInterval(() => {
-  if (currentStatus !== "racing") return;
-  if (!raceStartedAtPlayer) return;
-
-  const raceTimerEl = document.getElementById("raceTimer");
-  if (!raceTimerEl || raceTimerEl.hidden) return;
-
-  const elapsedMs = Date.now() - raceStartedAtPlayer;
-  const tl = Math.min(RACE_DURATION, Math.max(0, RACE_DURATION - Math.floor(elapsedMs / 1000)));
-
-  raceTimerEl.textContent = tl;
-  raceTimerEl.classList.toggle("final-spurt", tl <= 10 && tl > 0);
-}, 250);
-
 // === ЭТАП 3: МИКРОФОН ===
 async function startMic() {
   const permMsg = document.getElementById("micPermissionMsg");
@@ -544,7 +470,6 @@ async function startMic() {
             myEmoji = "";
             myNick = "";
             currentStatus = "lobby";
-            raceStartedAtPlayer = null;
             clearSession();
             return;
           }

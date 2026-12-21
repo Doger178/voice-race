@@ -206,10 +206,37 @@
       border:2px solid #4a4a4a;
       border-radius:12px;
       background:#111;
-      /* overflow: hidden удалён — иначе флажки над линиями будут обрезаны */
+      /* overflow: hidden намеренно убран, чтобы флажки над линиями не обрезались */
     }
 
-       /* === ФЛАЖКИ СТАРТА И ФИНИША (палочка строго по центру линии) === */
+    /* === СТАРТОВАЯ ЛИНИЯ === */
+    #startLine{
+      position:absolute;
+      left:var(--start-x, 200px);
+      top:0; bottom:0;
+      width:3px;
+      background:#ffffff;
+      box-shadow:0 0 12px rgba(255,255,255,.8);
+      z-index:2;
+      pointer-events:none;
+    }
+
+    /* === ЛИНИЯ ФИНИША === */
+    #finishLine{
+      position:absolute;
+      right:0; top:0; bottom:0;
+      width:10px;
+      background:repeating-linear-gradient(
+        90deg,
+        #ffd60a 0px, #ffd60a 5px,
+        #111 5px, #111 10px
+      );
+      box-shadow:0 0 18px rgba(255,214,10,.8);
+      z-index:2;
+      pointer-events:none;
+    }
+
+    /* === ФЛАЖКИ СТАРТА И ФИНИША (палочка строго по центру линии) === */
     #startLine::before,
     #finishLine::before{
       content: "";
@@ -236,6 +263,7 @@
     #finishLine::before{
       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 40'%3E%3Crect x='15' y='0' width='2' height='40' fill='%23dddddd' rx='1'/%3E%3Crect x='3' y='2' width='12' height='12' fill='%23000'/%3E%3Crect x='3' y='2' width='6' height='6' fill='%23fff'/%3E%3Crect x='9' y='8' width='6' height='6' fill='%23fff'/%3E%3C/svg%3E");
     }
+
     /* === МЕТКИ ПРОГРЕССА === */
     .track-marker{
       position:absolute;
@@ -387,7 +415,7 @@
       border-radius:8px; cursor:pointer;
     }
 
-    /* Адаптация для узких экранов (телефон/планшет) */
+    /* Адаптация для узких экранов */
     @media (max-width: 800px) {
       #raceLayout { flex-direction: column; }
       #raceLeaderboard { width: 100%; max-height: 200px; }

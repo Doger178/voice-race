@@ -38,6 +38,7 @@ const controlSection = el("control");
 
 // === КОНСТАНТЫ ===
 const COUNTDOWN_FROM = 5;
+const RACE_DURATION = 60;
 
 // === СОСТОЯНИЕ ===
 let gameInterval = null;
@@ -64,7 +65,6 @@ function safeOnClick(btn, handler, label) {
 
 // === ОТКРЫТИЕ / ЗАКРЫТИЕ ПРОЕКТОРА (toggle) ===
 async function openProjector() {
-  // Уже открыт — закрываем
   if (projectorWindow && !projectorWindow.closed) {
     projectorWindow.close();
     projectorWindow = null;
@@ -73,7 +73,6 @@ async function openProjector() {
     return;
   }
 
-  // Ищем второй экран
   let screenX = null, screenY = null;
   let screenW = 1920, screenH = 1080;
   let secondFound = false;
@@ -90,7 +89,6 @@ async function openProjector() {
           screenW = second.availWidth;
           screenH = second.availHeight;
           secondFound = true;
-          console.log('[host] Второй экран найден:', second);
         }
       }
     }
@@ -104,19 +102,15 @@ async function openProjector() {
     screenW = window.screen.width;
     screenH = window.screen.height;
     secondFound = true;
-    console.log('[host] Multi-screen (fallback):', screenX, screenY);
   }
 
   const features = [`width=${screenW}`, `height=${screenH}`];
-  if (secondFound) {
-    features.push(`left=${screenX}`, `top=${screenY}`);
-  }
+  if (secondFound) features.push(`left=${screenX}`, `top=${screenY}`);
   features.push('menubar=no', 'toolbar=no', 'location=no', 'status=no', 'scrollbars=no', 'resizable=yes');
 
   const win = window.open('projector.html', 'gg-projector', features.join(','));
-
   if (!win) {
-    alert('Не удалось открыть окно проектора. Разрешите всплывающие окна для этого сайта и попробуйте снова.');
+    alert('Не удалось открыть окно проектора. Разрешите всплывающие окна.');
     return;
   }
 
@@ -132,12 +126,9 @@ function updateProjectorButton() {
   btnProjector.classList.toggle("projector-open", isOpen);
 }
 
-// Обновляем состояние кнопки раз в 2 сек (на случай, если окно закрыли крестиком)
 setInterval(updateProjectorButton, 2000);
 
 safeOnClick(btnProjector, openProjector, "Проектор");
-
-// === КНОПКИ ИГРЫ ===
 safeOnClick(btnReset, async () => { clearGameIntervals(); await resetRoom(true); }, "Сброс");
 safeOnClick(btnNewRound, async () => { clearGameIntervals(); await resetRoom(false); }, "Новый раунд");
 safeOnClick(btnStart, async () => { await startRace(); }, "Старт");
@@ -158,7 +149,8 @@ async function createRoom() {
   await set(roomRef(), {
     status: "lobby",
     countdown: 0,
-    timeLeft: 60,
+    timeLeft: RACE_DURATION,
+    raceStartedAt: null,
     players: {},
     results: []
   });
@@ -170,11 +162,19 @@ async function startRace() {
 
   await runTransaction(roomRef(), (data) => {
     if (!data) {
-      return { status: "countdown", countdown: COUNTDOWN_FROM, timeLeft: 60, players: {}, results: [] };
+      return {
+        status: "countdown",
+        countdown: COUNTDOWN_FROM,
+        timeLeft: RACE_DURATION,
+        raceStartedAt: null,
+        players: {},
+        results: []
+      };
     }
     data.status = "countdown";
     data.countdown = COUNTDOWN_FROM;
-    data.timeLeft = 60;
+    data.timeLeft = RACE_DURATION;
+    data.raceStartedAt = null;  // установится, когда countdown дойдёт до 0
     data.results = [];
     Object.keys(data.players || {}).forEach(k => {
       if (data.players[k]) data.players[k].pos = 0;
@@ -193,7 +193,11 @@ function startCountdown() {
     await runTransaction(roomRef(), (r) => {
       if (!r || r.status !== "countdown") { canceled = true; return r; }
       r.countdown = Math.max(0, (r.countdown || 0) - 1);
-      if (r.countdown === 0) r.status = "racing";
+      if (r.countdown === 0) {
+        r.status = "racing";
+        // ✅ Фиксируем момент старта гонки
+        r.raceStartedAt = Date.now();
+      }
       return r;
     });
     if (canceled) clearCountdownInterval();
@@ -204,10 +208,13 @@ async function resetRoom(clearPlayers = false) {
   clearCountdownInterval();
 
   await runTransaction(roomRef(), (r) => {
-    if (!r) return { status: "lobby", countdown: 0, timeLeft: 60, players: {}, results: [] };
+    if (!r) {
+      return { status: "lobby", countdown: 0, timeLeft: RACE_DURATION, raceStartedAt: null, players: {}, results: [] };
+    }
     r.status = "lobby";
     r.countdown = 0;
-    r.timeLeft = 60;
+    r.timeLeft = RACE_DURATION;
+    r.raceStartedAt = null;
     r.results = [];
     if (clearPlayers) {
       r.players = {};
@@ -241,7 +248,16 @@ function renderPanel(room) {
       { lobby: "ЛОББИ", countdown: "ОТСЧЁТ", racing: "ГОНКА", finished: "ФИНИШ" }[room.status]
       || "ЛОББИ";
   }
-  if (timerEl) timerEl.textContent = Math.max(0, Math.round(room.timeLeft || 60));
+
+  // Таймер на панели — тоже по wall-clock
+  if (timerEl) {
+    if (room.status === "racing" && room.raceStartedAt) {
+      const tl = Math.max(0, RACE_DURATION - Math.floor((Date.now() - room.raceStartedAt) / 1000));
+      timerEl.textContent = tl;
+    } else {
+      timerEl.textContent = Math.max(0, Math.round(room.timeLeft || RACE_DURATION));
+    }
+  }
 
   if (btnStart) {
     const hasReadyPlayers = Object.values(players).some(p => p && p.emoji && p.online !== false);
@@ -249,21 +265,56 @@ function renderPanel(room) {
   }
 }
 
-// === ЛОГИКА ГОНКИ ===
+// === ЛОГИКА ГОНКИ (wall-clock, не боится троттлинга) ===
 function startGameLogic() {
   if (isGameRunning) return;
   isGameRunning = true;
-  let elapsed = 0;
 
-  gameInterval = setInterval(() => {
-    elapsed++;
+  let raceStartedAt = null;
+
+  const tick = async () => {
+    if (!isGameRunning) return;
+
+    // Первый тик — читаем raceStartedAt из Firebase
+    if (raceStartedAt === null) {
+      try {
+        const snap = await new Promise((resolve) => {
+          onValue(roomRef(), resolve, { onlyOnce: true });
+        });
+        const d = snap.val();
+        if (d && d.raceStartedAt) {
+          raceStartedAt = d.raceStartedAt;
+        } else if (d && typeof d.timeLeft === "number") {
+          // Fallback: вывести из timeLeft
+          raceStartedAt = Date.now() - (RACE_DURATION - d.timeLeft) * 1000;
+        } else {
+          raceStartedAt = Date.now();
+        }
+        console.log('[host] raceStartedAt =', raceStartedAt);
+      } catch (e) {
+        console.warn('[host] Не удалось прочитать raceStartedAt:', e);
+        raceStartedAt = Date.now();
+      }
+    }
+
+    const elapsedMs = Date.now() - raceStartedAt;
+    const secondsPassed = Math.floor(elapsedMs / 1000);
+    const newTimeLeft = Math.min(RACE_DURATION, Math.max(0, RACE_DURATION - secondsPassed));
+
+    // Обновляем timeLeft в Firebase (для совместимости и для старых клиентов)
     runTransaction(roomRef(), (r) => {
       if (!r) return r;
-      r.timeLeft = Math.max(0, 60 - elapsed);
+      r.timeLeft = newTimeLeft;
       return r;
     });
-    if (elapsed >= 60) endGameByTime();
-  }, 1000);
+
+    if (secondsPassed >= RACE_DURATION) {
+      await endGameByTime();
+    }
+  };
+
+  tick();
+  gameInterval = setInterval(tick, 1000);
 }
 
 async function endGameByTime() {
@@ -271,6 +322,8 @@ async function endGameByTime() {
 
   await runTransaction(roomRef(), (r) => {
     if (!r) return r;
+    if (r.status !== "racing") return r;  // защита от повторного вызова
+
     r.status = "finished";
 
     const sorted = Object.values(r.players || {})
@@ -296,7 +349,7 @@ window.addEventListener("load", async () => {
 
   try {
     unsub = onValue(roomRef(), (snap) => {
-      const data = snap.val() || { status: "lobby", countdown: 0, players: {}, timeLeft: 60 };
+      const data = snap.val() || { status: "lobby", countdown: 0, players: {}, timeLeft: RACE_DURATION };
       currentStatus = data.status;
 
       renderPanel(data);

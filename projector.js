@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
-import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+import { getDatabase, ref, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCfASPPuHdS0giEpo4gtdJ5ROAuJNnBrgs",
@@ -38,6 +38,7 @@ const fullscreenHint = el("fullscreenHint");
 const LANE_HEIGHT = 48;
 const START_X = 240;
 const FINISH_X_OFFSET = 60;
+const RACE_DURATION = 60;
 const RESULTS_PAGE_SIZE = 15;
 const RESULTS_PAGE_INTERVAL = 5000;
 const FALLBACK_TRACK_W = 1800;
@@ -45,6 +46,7 @@ const FALLBACK_TRACK_H = 900;
 
 // === СОСТОЯНИЕ ===
 let currentView = "lobby";
+let currentStatus = "lobby";
 let allResults = [];
 let currentResultsPage = 0;
 let resultsTimer = null;
@@ -52,6 +54,10 @@ let resultsTimer = null;
 const playerElements = new Map();
 let latestRacePlayers = null;
 let raceRenderScheduled = false;
+
+// ✅ Для локального таймера
+let raceStartedAtLocal = null;
+let lastAutoEndAttempt = 0;
 
 // === УТИЛИТЫ ===
 function declOfNum(n, forms) {
@@ -335,39 +341,70 @@ function renderRace(players) {
 raceTrack.style.setProperty("--start-x", START_X + "px");
 raceTrack.style.setProperty("--finish-offset", FINISH_X_OFFSET + "px");
 
-// === ПОДПИСКА ===
+// === ПОДПИСКА НА FIREBASE ===
 onValue(roomRef, (snap) => {
   const data = snap.val();
   if (!data) {
+    currentStatus = "lobby";
+    raceStartedAtLocal = null;
     setView("lobby");
     renderQR();
     renderLobbyList({});
     return;
   }
 
-  if (data.status === "racing") {
-    const tl = Math.max(0, Math.round(data.timeLeft || 60));
-    pjRaceTimer.textContent = tl;
-    // ✅ Пульсация за 10 секунд до конца
-    pjRaceTimer.classList.toggle("final-spurt", tl <= 10 && tl > 0);
-  } else {
-    pjRaceTimer.classList.remove("final-spurt");
-  }
+  currentStatus = data.status;
 
-  if (data.status === "lobby") {
+  if (data.status === "racing") {
+    // ✅ Сохраняем момент старта (если есть)
+    if (data.raceStartedAt) {
+      raceStartedAtLocal = data.raceStartedAt;
+    }
+    setView("race");
+    scheduleRenderRace(data.players);
+  } else if (data.status === "lobby") {
+    raceStartedAtLocal = null;
     setView("lobby");
     renderQR();
     renderLobbyList(data.players);
   } else if (data.status === "countdown") {
+    raceStartedAtLocal = null;
     setView("countdown");
     updateCountdownDisplay(data.countdown || 0);
-  } else if (data.status === "racing") {
-    setView("race");
-    scheduleRenderRace(data.players);
   } else if (data.status === "finished") {
+    raceStartedAtLocal = null;
+    pjRaceTimer.classList.remove("final-spurt");
     showResults(data.results);
   }
 });
+
+// === ✅ ЛОКАЛЬНЫЙ ТАЙМЕР (не зависит от Firebase-обновлений) ===
+setInterval(() => {
+  if (currentStatus !== "racing") return;
+  if (!raceStartedAtLocal) return;
+
+  const elapsedMs = Date.now() - raceStartedAtLocal;
+  const tl = Math.min(RACE_DURATION, Math.max(0, RACE_DURATION - Math.floor(elapsedMs / 1000)));
+
+  pjRaceTimer.textContent = tl;
+  pjRaceTimer.classList.toggle("final-spurt", tl <= 10 && tl > 0);
+
+  // ✅ Если host заморожен и не завершил гонку — завершаем сами
+  if (tl <= 0 && Date.now() - lastAutoEndAttempt > 5000) {
+    lastAutoEndAttempt = Date.now();
+    console.log('[projector] Auto-ending race (host may be throttled)');
+    runTransaction(roomRef, (r) => {
+      if (!r) return r;
+      if (r.status !== "racing") return r;
+      r.status = "finished";
+      const sorted = Object.values(r.players || {})
+        .filter(p => p && p.online)
+        .sort((a, b) => (b.pos || 0) - (a.pos || 0));
+      r.results = sorted.map(p => ({ nick: p.nick, emoji: p.emoji }));
+      return r;
+    });
+  }
+}, 250);
 
 // === FULLSCREEN ===
 function tryFullscreen() {
@@ -376,9 +413,7 @@ function tryFullscreen() {
   }
 }
 
-setTimeout(() => {
-  tryFullscreen();
-}, 300);
+setTimeout(() => { tryFullscreen(); }, 300);
 
 document.addEventListener("click", () => {
   if (!document.fullscreenElement) tryFullscreen();

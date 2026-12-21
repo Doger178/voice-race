@@ -99,30 +99,18 @@
       margin-top:20px;
     }
 
-    /* === СТАРТОВАЯ ЛИНИЯ === */
+        /* === СТАРТОВАЯ ЛИНИЯ === */
     #startLine{
       position:absolute;
       left:var(--start-x, 200px);
       top:0; bottom:0;
       width:3px;
-      background:#4cc9f0;
-      box-shadow:0 0 12px rgba(76,201,240,.8);
+      background:#ffffff;
+      box-shadow:0 0 12px rgba(255,255,255,.8);
       z-index:2;
       pointer-events:none;
     }
-    #startLine::before{
-      content:"СТАРТ";
-      position:absolute;
-      top:8px; left:8px;
-      color:#4cc9f0;
-      font-size:.7rem;
-      font-weight:bold;
-      letter-spacing:2px;
-      writing-mode:vertical-rl;
-      text-orientation:mixed;
-      opacity:.9;
-    }
-
+    
     /* === ЛИНИЯ ФИНИША === */
     #finishLine{
       position:absolute;
@@ -153,15 +141,15 @@
       transition:top .5s ease-out;
     }
 
-    /* === ЦВЕТНОЙ СЛЕД ПРОЙДЕННОГО ПУТИ === */
+        /* === ЦВЕТНОЙ СЛЕД ПРОЙДЕННОГО ПУТИ === */
     .player-trail{
       position:absolute;
       top:50%;
       transform:translateY(-50%);
       left:var(--start-x, 200px);
       width:0;
-      height:18px;
-      border-radius:9px;
+      height:26px;
+      border-radius:13px;
       opacity:.5;
       z-index:1;
       pointer-events:none;

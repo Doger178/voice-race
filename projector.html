@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <title>Голосовая гонка · Проектор</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Russo+One&display=swap" rel="stylesheet">
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
     [hidden]{display:none !important}
@@ -10,9 +13,20 @@
     html, body {
       height: 100%;
       background: #0d1b2a;
-      font-family: Arial, sans-serif;
+      font-family: 'Montserrat', Arial, sans-serif;
       color: #eee;
       overflow: hidden;
+    }
+
+    /* Russo One — заголовки, отсчёт, таймер, подиум, заголовок лидерборда */
+    #pjLobby h1,
+    #pjResults h1,
+    #countdownLabel,
+    #countdownNumber,
+    #pjRaceTimer,
+    .place,
+    #raceLeaderboard::before {
+      font-family: 'Russo One', Arial, sans-serif;
     }
 
     #projectorRoot {
@@ -100,7 +114,6 @@
       letter-spacing: 3px;
       z-index: 5; pointer-events: none;
       transition: all .2s;
-      font-family: Arial, sans-serif;
     }
     #pjRaceTimer.final-spurt {
       color: #e94560;
@@ -136,11 +149,10 @@
       text-align: left;
       display: flex; flex-direction: column;
       gap: 10px; overflow-y: auto;
-      font-family: Arial, sans-serif;
     }
     #raceLeaderboard::before {
       content: "🏆 ЛИДЕРБОРД";
-      display: block; font-family: Arial, sans-serif;
+      display: block;
       font-size: 1.4rem; font-weight: bold;
       letter-spacing: 2px; color: #ffd60a;
       text-align: center;
@@ -153,7 +165,7 @@
       gap: 10px; padding: 10px 14px;
       background: rgba(255,255,255,.05);
       border-radius: 10px;
-      font-family: Arial, sans-serif;
+      font-family: 'Montserrat', Arial, sans-serif;
       font-size: 1.35rem; line-height: 1.2;
     }
     #raceLeaderboard .lb-row:first-child {
@@ -161,7 +173,8 @@
       box-shadow: inset 0 0 0 2px rgba(255,214,10,.5);
     }
     #raceLeaderboard .lb-place {
-      font-family: Arial, sans-serif; font-weight: bold;
+      font-family: 'Montserrat', Arial, sans-serif;
+      font-weight: bold;
       font-size: 1.35rem; min-width: 30px;
       color: #888; text-align: center;
     }
@@ -170,12 +183,14 @@
     #raceLeaderboard .lb-row:nth-child(3) .lb-place { color: #cd7f32; }
     #raceLeaderboard .lb-emoji { font-size: 1.6rem; line-height: 1; }
     #raceLeaderboard .lb-nick {
-      flex: 1; color: #eee; font-family: Arial, sans-serif;
+      flex: 1; color: #eee;
+      font-family: 'Montserrat', Arial, sans-serif;
       font-size: 1.35rem;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
     #raceLeaderboard .lb-pct {
-      color: #4cc9f0; font-family: Arial, sans-serif;
+      color: #4cc9f0;
+      font-family: 'Montserrat', Arial, sans-serif;
       font-weight: bold; font-size: 1.35rem;
       min-width: 64px; text-align: right;
     }
@@ -226,7 +241,7 @@
       content: "";
       position: absolute;
       top: -34px;
-      font-family: Arial, sans-serif;
+      font-family: 'Montserrat', Arial, sans-serif;
       font-size: 1.1rem; font-weight: bold;
       letter-spacing: 2px;
       padding: 4px 12px; border-radius: 8px;
@@ -340,7 +355,7 @@
       text-overflow: ellipsis;
       border: 3px solid rgba(255,255,255,.25);
       box-shadow: 0 3px 10px rgba(0,0,0,.6);
-      font-family: Arial, sans-serif;
+      font-family: 'Montserrat', Arial, sans-serif;
     }
 
     #raceHint {
@@ -397,10 +412,11 @@
       background: rgba(0,0,0,.8);
       color: #ffd60a;
       padding: 8px 20px; border-radius: 20px;
-      font-size: 1rem; font-family: Arial, sans-serif;
+      font-size: 1rem;
       z-index: 100; cursor: pointer;
       border: 1px solid rgba(255,214,10,.4);
       transition: opacity .3s;
+      font-family: 'Montserrat', Arial, sans-serif;
     }
     #fullscreenHint.hidden-hint { opacity: 0; pointer-events: none; }
   </style>

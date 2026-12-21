@@ -35,9 +35,10 @@ const resultsPaginator = el("resultsPaginator");
 const fullscreenHint = el("fullscreenHint");
 
 // === КОНСТАНТЫ ===
-const LANE_HEIGHT = 56;
-const START_X = 280;
-const FINISH_X_OFFSET = 70;
+// Уменьшено вместе с CSS для нового масштаба
+const LANE_HEIGHT = 48;
+const START_X = 240;
+const FINISH_X_OFFSET = 60;
 const RESULTS_PAGE_SIZE = 15;
 const RESULTS_PAGE_INTERVAL = 5000;
 const FALLBACK_TRACK_W = 1800;
@@ -375,12 +376,10 @@ function tryFullscreen() {
   }
 }
 
-// Автопопытка (может не сработать без жеста)
 setTimeout(() => {
   tryFullscreen();
 }, 300);
 
-// Клик в любом месте — fullscreen
 document.addEventListener("click", () => {
   if (!document.fullscreenElement) tryFullscreen();
   if (fullscreenHint) fullscreenHint.classList.add("hidden-hint");

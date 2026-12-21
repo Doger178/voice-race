@@ -86,13 +86,14 @@ function declOfNum(n, forms) {
   return forms[2];
 }
 
-function getPlayerColor(id) {
+// Детерминированный цвет по playerId, с настраиваемой светлостью
+function getPlayerColor(id, lightness = 55) {
   let hash = 0;
   for (let i = 0; i < id.length; i++) {
     hash = ((hash << 5) - hash + id.charCodeAt(i)) | 0;
   }
   const hue = Math.abs(hash) % 360;
-  return `hsl(${hue}, 70%, 55%)`;
+  return `hsl(${hue}, 70%, ${lightness}%)`;
 }
 
 // === ВИДЫ ПРОЕКТОРА ===
@@ -412,16 +413,21 @@ function createLaneElements(playerId) {
   const lane = document.createElement("div");
   lane.className = "lane";
 
+  // Цветной след пути
   const trail = document.createElement("div");
   trail.className = "player-trail";
   trail.style.backgroundColor = getPlayerColor(playerId);
   lane.appendChild(trail);
 
+  // Гонщик (ник + эмодзи)
   const train = document.createElement("div");
   train.className = "player-train";
 
+  // Плашка ника — непрозрачная, в цвет игрока (вариант B)
   const name = document.createElement("span");
   name.className = "player-name";
+  name.style.backgroundColor = getPlayerColor(playerId, 30);   // тёмная, для контраста с белым
+  name.style.borderColor      = getPlayerColor(playerId, 60);  // светлее — рамка
 
   const emoji = document.createElement("span");
   emoji.className = "player-emoji";

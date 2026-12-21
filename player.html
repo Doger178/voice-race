@@ -76,14 +76,18 @@
 
     /* === Экран финиша === */
     #finishMsg h2{font-size:2.2rem; margin-bottom:10px;}
-    #finishNick{font-size:2rem; color:#4cc9f0; font-weight:bold; margin-bottom:5px;}
+    #finishNickLine{
+      display:flex; align-items:center; justify-content:center;
+      gap:10px; margin:10px 0;
+    }
+    #finishNick{font-size:2rem; color:#4cc9f0; font-weight:bold;}
+    #finishEmoji{font-size:3rem;}
     #finishPlace{font-size:3.5rem; color:#ffd60a; font-weight:bold; margin-top:10px;}
-    #finishEmoji{font-size:4rem; margin-top:15px;}
   </style>
 </head>
 <body>
 
-<h1>Голосовая гонка</h1>
+<h1 id="pageTitle">Голосовая гонка</h1>
 
 <div id="joinScreen">
   <input type="text" id="nickInput" placeholder="Ваш ник">
@@ -118,9 +122,10 @@
 
   <div id="finishMsg" hidden>
     <h2>🏁 ИГРА ОКОНЧЕНА</h2>
-    <p id="finishNick"></p>
+    <p id="finishNickLine">
+      <span id="finishNick"></span> <span id="finishEmoji"></span>
+    </p>
     <p id="finishPlace"></p>
-    <p id="finishEmoji"></p>
   </div>
 
   <p id="status"></p>
@@ -293,6 +298,8 @@ function listenRoomStatus() {
       document.getElementById("finishMsg").hidden = true;
       document.getElementById("micPermissionMsg").hidden = true;
       document.getElementById("countdownMsg").hidden = true;
+      document.getElementById("pageTitle").hidden = false;
+      document.getElementById("gameTitle").hidden = false;
       document.getElementById("gameTitle").textContent = "Ожидание старта...";
 
       playerId = null;
@@ -318,6 +325,8 @@ function listenRoomStatus() {
       document.getElementById("raceMsg").hidden = true;
       document.getElementById("raceSubMsg").hidden = true;
       document.getElementById("finishMsg").hidden = true;
+      document.getElementById("pageTitle").hidden = false;
+      document.getElementById("gameTitle").hidden = false;
       document.getElementById("gameTitle").textContent = "ПРИГОТОВЬТЕСЬ!";
       updateCountdownDisplay(data.countdown || 0);
     } else if (newStatus === "racing") {
@@ -325,7 +334,8 @@ function listenRoomStatus() {
       document.getElementById("raceMsg").hidden = false;
       document.getElementById("raceSubMsg").hidden = false;
       document.getElementById("finishMsg").hidden = true;
-      document.getElementById("gameTitle").textContent = "ГОНКА!";
+      document.getElementById("pageTitle").hidden = true;   // скрываем "Голосовая гонка"
+      document.getElementById("gameTitle").hidden = true;   // скрываем "ГОНКА!"
     } else if (newStatus === "finished") {
       const sorted = Object.entries(players)
         .filter(([k, p]) => p && p.emoji && p.online)
@@ -344,12 +354,16 @@ function listenRoomStatus() {
       document.getElementById("raceMsg").hidden = true;
       document.getElementById("raceSubMsg").hidden = true;
       document.getElementById("countdownMsg").hidden = true;
+      document.getElementById("pageTitle").hidden = false;
+      document.getElementById("gameTitle").hidden = false;
       document.getElementById("gameTitle").textContent = "ФИНИШ";
     } else if (newStatus === "lobby") {
       document.getElementById("raceMsg").hidden = true;
       document.getElementById("raceSubMsg").hidden = true;
       document.getElementById("finishMsg").hidden = true;
       document.getElementById("countdownMsg").hidden = true;
+      document.getElementById("pageTitle").hidden = false;
+      document.getElementById("gameTitle").hidden = false;
       document.getElementById("gameTitle").textContent = "Ожидание старта...";
     }
 

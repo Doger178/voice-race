@@ -52,8 +52,8 @@ const pjRaceTimer = el("pjRaceTimer");
 
 // === КОНСТАНТЫ ===
 const LANE_HEIGHT = 40;
-const START_X = 200;            // место под ник позади эмодзи на старте
-const FINISH_X_OFFSET = 40;     // ширина эмодзи + буфер до финиша
+const START_X = 200;
+const FINISH_X_OFFSET = 40;
 const RESULTS_PAGE_SIZE = 15;
 const RESULTS_PAGE_INTERVAL = 5000;
 const FALLBACK_TRACK_W = 1500;
@@ -84,6 +84,15 @@ function declOfNum(n, forms) {
   if (n1 > 1 && n1 < 5) return forms[1];
   if (n1 === 1) return forms[0];
   return forms[2];
+}
+
+function getPlayerColor(id) {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) {
+    hash = ((hash << 5) - hash + id.charCodeAt(i)) | 0;
+  }
+  const hue = Math.abs(hash) % 360;
+  return `hsl(${hue}, 70%, 55%)`;
 }
 
 // === ВИДЫ ПРОЕКТОРА ===
@@ -399,9 +408,14 @@ function scheduleRenderRace(players) {
   });
 }
 
-function createLaneElements() {
+function createLaneElements(playerId) {
   const lane = document.createElement("div");
   lane.className = "lane";
+
+  const trail = document.createElement("div");
+  trail.className = "player-trail";
+  trail.style.backgroundColor = getPlayerColor(playerId);
+  lane.appendChild(trail);
 
   const train = document.createElement("div");
   train.className = "player-train";
@@ -416,7 +430,7 @@ function createLaneElements() {
   train.appendChild(emoji);
   lane.appendChild(train);
 
-  return { lane, train, name, emoji };
+  return { lane, train, trail, name, emoji };
 }
 
 function renderRace(players) {
@@ -443,29 +457,36 @@ function renderRace(players) {
     }
   });
 
-  // Позиция эмодзи: START_X на старте, trackW - FINISH_X_OFFSET на финише
   const maxLeft = Math.max(100, trackW - START_X - FINISH_X_OFFSET);
 
   visible.forEach((player, index) => {
     let els = playerElements.get(player.id);
     if (!els) {
-      els = createLaneElements();
+      els = createLaneElements(player.id);
       els.lane.style.transition = "none";
       els.train.style.transition = "none";
+      els.trail.style.transition = "none";
+
+      const pos = Math.min(player.pos || 0, 1);
       els.lane.style.top = `${index * LANE_HEIGHT}px`;
-      els.train.style.left = `${START_X + Math.min(player.pos || 0, 1) * maxLeft}px`;
+      els.train.style.left = `${START_X + pos * maxLeft}px`;
+      els.trail.style.width = `${pos * maxLeft}px`;
+
       raceTrack.appendChild(els.lane);
       requestAnimationFrame(() => {
         els.lane.style.transition = "";
         els.train.style.transition = "";
+        els.trail.style.transition = "";
       });
       playerElements.set(player.id, els);
     }
 
+    const pos = Math.min(player.pos || 0, 1);
     els.name.textContent = player.nick;
     els.emoji.textContent = player.emoji;
     els.lane.style.top = `${index * LANE_HEIGHT}px`;
-    els.train.style.left = `${START_X + Math.min(player.pos || 0, 1) * maxLeft}px`;
+    els.train.style.left = `${START_X + pos * maxLeft}px`;
+    els.trail.style.width = `${pos * maxLeft}px`;
   });
 
   if (raceHint) {
@@ -500,6 +521,8 @@ window.addEventListener("load", async () => {
   if (controlSection) controlSection.hidden = false;
   if (roomBadge) roomBadge.textContent = "Комната: game";
 
+  if (raceTrack) raceTrack.style.setProperty("--start-x", START_X + "px");
+
   try {
     await createRoom();
     console.log("[host] Комната создана");
@@ -514,7 +537,6 @@ window.addEventListener("load", async () => {
 
       renderPanel(data);
 
-      // === Таймер гонки на проекторе ===
       if (pjRaceTimer && data.status === "racing") {
         pjRaceTimer.textContent = Math.max(0, Math.round(data.timeLeft || 60));
       }

@@ -99,7 +99,7 @@
       margin-top:20px;
     }
 
-        /* === СТАРТОВАЯ ЛИНИЯ === */
+    /* === СТАРТОВАЯ ЛИНИЯ (белая, без надписи) === */
     #startLine{
       position:absolute;
       left:var(--start-x, 200px);
@@ -110,7 +110,7 @@
       z-index:2;
       pointer-events:none;
     }
-    
+
     /* === ЛИНИЯ ФИНИША === */
     #finishLine{
       position:absolute;
@@ -141,7 +141,7 @@
       transition:top .5s ease-out;
     }
 
-        /* === ЦВЕТНОЙ СЛЕД ПРОЙДЕННОГО ПУТИ === */
+    /* === ЦВЕТНОЙ СЛЕД ПРОЙДЕННОГО ПУТИ === */
     .player-trail{
       position:absolute;
       top:50%;
@@ -176,12 +176,14 @@
       width:36px; height:36px;
       display:flex; align-items:center; justify-content:center;
     }
+
+    /* === ПЛАШКА НИКА: непрозрачная, цвет задаёт JS === */
     .player-name{
       position:absolute;
       right:0; top:0;
       transform:translateY(-50%);
       margin-right:8px;
-      background:rgba(255,255,255,.15);
+      background:#1a1a2e;                     /* фолбэк до JS-раскраски */
       color:white;
       padding:4px 10px;
       border-radius:15px;
@@ -193,6 +195,8 @@
       max-width:180px;
       overflow:hidden;
       text-overflow:ellipsis;
+      border:2px solid rgba(255,255,255,.25); /* фолбэк до JS-раскраски */
+      box-shadow:0 2px 8px rgba(0,0,0,.6);
     }
 
     #raceHint{

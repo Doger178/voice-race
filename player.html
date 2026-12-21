@@ -359,6 +359,7 @@ function listenRoomStatus() {
       document.getElementById("pageTitle").hidden = false;
       document.getElementById("gameTitle").hidden = false;
       document.getElementById("gameTitle").textContent = "Ожидание старта...";
+      document.getElementById("micLevel").hidden = false;
 
       playerId = null;
       myEmoji = "";
@@ -386,6 +387,7 @@ function listenRoomStatus() {
       document.getElementById("pageTitle").hidden = false;
       document.getElementById("gameTitle").hidden = false;
       document.getElementById("gameTitle").textContent = "ПРИГОТОВЬТЕСЬ!";
+      document.getElementById("micLevel").hidden = false;
       updateCountdownDisplay(data.countdown || 0);
     } else if (newStatus === "racing") {
       document.getElementById("countdownMsg").hidden = true;
@@ -412,9 +414,9 @@ function listenRoomStatus() {
       document.getElementById("raceMsg").hidden = true;
       document.getElementById("raceSubMsg").hidden = true;
       document.getElementById("countdownMsg").hidden = true;
-      document.getElementById("pageTitle").hidden = false;
-      document.getElementById("gameTitle").hidden = false;
-      document.getElementById("gameTitle").textContent = "ФИНИШ";
+      document.getElementById("pageTitle").hidden = true;
+      document.getElementById("gameTitle").hidden = true;
+      document.getElementById("micLevel").hidden = true;
     } else if (newStatus === "lobby") {
       document.getElementById("raceMsg").hidden = true;
       document.getElementById("raceSubMsg").hidden = true;
@@ -423,6 +425,7 @@ function listenRoomStatus() {
       document.getElementById("pageTitle").hidden = false;
       document.getElementById("gameTitle").hidden = false;
       document.getElementById("gameTitle").textContent = "Ожидание старта...";
+      document.getElementById("micLevel").hidden = false;
     }
 
     currentStatus = newStatus;

@@ -121,7 +121,7 @@
       align-items:stretch;
     }
 
-    /* === МИНИ-ЛИДЕРБОРД (слева от трека) === */
+    /* === МИНИ-ЛИДЕРБОРД === */
     #raceLeaderboard{
       flex-shrink:0;
       width:var(--lb-width, 260px);
@@ -176,37 +176,43 @@
     #raceLeaderboard .lb-row:first-child .lb-place{ color:#ffd60a; }
     #raceLeaderboard .lb-row:nth-child(2) .lb-place{ color:#c0c0c0; }
     #raceLeaderboard .lb-row:nth-child(3) .lb-place{ color:#cd7f32; }
-    #raceLeaderboard .lb-emoji{
-      font-size:1.2rem;
-      line-height:1;
-    }
+    #raceLeaderboard .lb-emoji{ font-size:1.2rem; line-height:1; }
     #raceLeaderboard .lb-nick{
-      flex:1;
-      color:#eee;
-      font-family:Arial,sans-serif;
-      font-size:1rem;
-      overflow:hidden;
-      text-overflow:ellipsis;
-      white-space:nowrap;
+      flex:1; color:#eee; font-family:Arial,sans-serif; font-size:1rem;
+      overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
     }
     #raceLeaderboard .lb-pct{
-      color:#4cc9f0;
-      font-family:Arial,sans-serif;
-      font-weight:bold;
-      font-size:1rem;
-      min-width:46px;
-      text-align:right;
+      color:#4cc9f0; font-family:Arial,sans-serif; font-weight:bold;
+      font-size:1rem; min-width:46px; text-align:right;
     }
 
-    /* === ТРЕК === */
+    /* === ТРЕК (АСФАЛЬТ) === */
     #raceTrack{
       position:relative;
       flex:1;
       height:85vh;
       border:2px solid #4a4a4a;
       border-radius:12px;
-      background:#111;
-      /* overflow: hidden намеренно убран, чтобы флажки над линиями не обрезались */
+
+      background-color:#1a1a1a;
+      background-image:
+        radial-gradient(circle, rgba(255,255,255,.05) 1px, transparent 1px),
+        radial-gradient(circle, rgba(255,255,255,.03) 1px, transparent 1px),
+        radial-gradient(circle, rgba(0,0,0,.35) 1px, transparent 1px),
+        repeating-linear-gradient(
+          0deg,
+          rgba(255,255,255,.012) 0px,
+          rgba(255,255,255,.012) 1px,
+          transparent 1px,
+          transparent 2px
+        ),
+        linear-gradient(180deg, #242424 0%, #1a1a1a 50%, #242424 100%);
+      background-size: 37px 37px, 53px 53px, 41px 41px, auto, auto;
+      background-position: 0 0, 15px 20px, 25px 10px, 0 0, 0 0;
+      box-shadow:
+        inset 0 0 140px rgba(0,0,0,.8),
+        inset 0 0 30px rgba(0,0,0,.5);
+      /* overflow: hidden намеренно отсутствует, чтобы подписи над линиями не обрезались */
     }
 
     /* === СТАРТОВАЯ ЛИНИЯ === */
@@ -236,32 +242,37 @@
       pointer-events:none;
     }
 
-    /* === ФЛАЖКИ СТАРТА И ФИНИША (палочка строго по центру линии) === */
+    /* === ПОДПИСИ СТАРТ / ФИНИШ (вместо флажков) === */
     #startLine::before,
     #finishLine::before{
-      content: "";
-      position: absolute;
-      top: -40px;
-      left: 0;
-      right: 0;
-      margin: 0 auto;
-      width: 32px;
-      height: 40px;
-      background-size: contain;
-      background-repeat: no-repeat;
-      background-position: center bottom;
-      pointer-events: none;
-      z-index: 6;
+      content:"";
+      position:absolute;
+      top:-26px;
+      font-family:Arial,sans-serif;
+      font-size:.75rem;
+      font-weight:bold;
+      letter-spacing:1.5px;
+      padding:2px 8px;
+      border-radius:6px;
+      background:rgba(0,0,0,.8);
+      border:1px solid rgba(255,255,255,.25);
+      white-space:nowrap;
+      pointer-events:none;
+      z-index:6;
     }
-
-    /* Стартовый флажок: красный, развевается влево */
     #startLine::before{
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 40'%3E%3Crect x='15' y='0' width='2' height='40' fill='%23dddddd' rx='1'/%3E%3Cpolygon points='15,3 3,9 15,15' fill='%23e94560'/%3E%3C/svg%3E");
+      content:"СТАРТ";
+      left:50%;
+      transform:translateX(-50%);
+      color:#4cc9f0;
+      border-color:rgba(76,201,240,.5);
     }
-
-    /* Финишный флажок: шахматный, развевается влево */
     #finishLine::before{
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 40'%3E%3Crect x='15' y='0' width='2' height='40' fill='%23dddddd' rx='1'/%3E%3Crect x='3' y='2' width='12' height='12' fill='%23000'/%3E%3Crect x='3' y='2' width='6' height='6' fill='%23fff'/%3E%3Crect x='9' y='8' width='6' height='6' fill='%23fff'/%3E%3C/svg%3E");
+      content:"ФИНИШ";
+      right:100%;
+      margin-right:8px;
+      color:#ffd60a;
+      border-color:rgba(255,214,10,.5);
     }
 
     /* === МЕТКИ ПРОГРЕССА === */
@@ -296,7 +307,7 @@
     .lane{
       position:absolute; left:0; right:0; height:40px;
       display:flex; align-items:center;
-      border-bottom:1px dashed rgba(255,255,255,.10);
+      border-bottom:2px dashed rgba(255,255,255,.14);
       transition:top .5s ease-out;
     }
 

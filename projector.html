@@ -5,7 +5,7 @@
   <title>Голосовая гонка · Проектор</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Russo+One&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600&family=Russo+One&display=swap" rel="stylesheet">
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
     [hidden]{display:none !important}
@@ -134,8 +134,6 @@
       gap: var(--lb-gap, 20px);
       flex: 1;
       min-height: 0;
-      /* Было 50px — таймер в режиме final-spurt (пульс 1.15) перекрывал трек.
-         Теперь 75px — с запасом ~20px. */
       margin-top: 75px;
     }
 
@@ -176,7 +174,7 @@
     }
     #raceLeaderboard .lb-place {
       font-family: 'Montserrat', Arial, sans-serif;
-      font-weight: bold;
+      font-weight: 600;
       font-size: 1.15rem; min-width: 26px;
       color: #888; text-align: center;
     }
@@ -193,7 +191,7 @@
     #raceLeaderboard .lb-pct {
       color: #4cc9f0;
       font-family: 'Montserrat', Arial, sans-serif;
-      font-weight: bold; font-size: 1.15rem;
+      font-weight: 600; font-size: 1.15rem;
       min-width: 54px; text-align: right;
     }
 
@@ -244,7 +242,7 @@
       position: absolute;
       top: -30px;
       font-family: 'Montserrat', Arial, sans-serif;
-      font-size: 1rem; font-weight: bold;
+      font-size: 1rem; font-weight: 600;
       letter-spacing: 2px;
       padding: 4px 12px; border-radius: 8px;
       background: rgba(0,0,0,.8);
@@ -255,7 +253,8 @@
     #startLine::before {
       content: "СТАРТ";
       left: 50%; transform: translateX(-50%);
-      color: #4cc9f0; border-color: rgba(76,201,240,.5);
+      color: #ffffff;
+      border-color: rgba(255,255,255,.5);
     }
     #finishLine::before {
       content: "ФИНИШ";
@@ -273,7 +272,7 @@
       content: attr(data-label);
       position: absolute; top: 6px; left: 6px;
       font-size: 0.9rem; color: rgba(255,255,255,.45);
-      font-weight: bold; white-space: nowrap;
+      font-weight: 600; white-space: nowrap;
     }
     .track-marker[data-pct="0.25"] {
       left: calc(var(--start-x, 240px) + (100% - var(--start-x, 240px) - var(--finish-offset, 60px)) * 0.25);
@@ -347,7 +346,7 @@
       color: white;
       padding: 5px 12px;
       border-radius: 16px;
-      font-weight: bold;
+      font-weight: 600;
       font-size: 1.2rem;
       min-width: 100px;
       text-align: center;
@@ -366,7 +365,7 @@
       background: rgba(0,0,0,.7);
       color: #ffd60a;
       padding: 6px 16px; border-radius: 10px;
-      font-size: 1rem; font-weight: bold;
+      font-size: 1rem; font-weight: 600;
       z-index: 4;
     }
 
@@ -398,7 +397,7 @@
       font-size: 1.35rem;
       display: flex; align-items: center; gap: 10px;
     }
-    .results-place { color: #ffd60a; font-weight: bold; min-width: 44px; }
+    .results-place { color: #ffd60a; font-weight: 600; min-width: 44px; }
     .results-nick { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .results-emoji { font-size: 1.8rem; }
     #resultsPaginator {

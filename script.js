@@ -438,7 +438,6 @@ function createLaneElements(playerId) {
   const emoji = document.createElement("span");
   emoji.className = "player-emoji";
 
-  // Разные фазы боббинга
   const delay = getHash(playerId) % 1200;
   emoji.style.animationDelay = `-${delay}ms`;
 
@@ -463,7 +462,7 @@ function updateLeaderboard(topPlayers) {
     row.className = "lb-row";
 
     const place = document.createElement("span");
-    place.className = `lb-place place-${i + 1}`;
+    place.className = "lb-place";
     place.textContent = `${i + 1}.`;
 
     const emoji = document.createElement("span");
@@ -494,7 +493,6 @@ function renderRace(players) {
     .sort(([, a], [, b]) => (b.pos || 0) - (a.pos || 0))
     .map(([id, p]) => ({ id, ...p }));
 
-  // Мини-лидерборд: топ-5
   updateLeaderboard(sorted.slice(0, 5));
 
   const trackH = raceTrack.clientHeight || FALLBACK_TRACK_H;
@@ -544,7 +542,6 @@ function renderRace(players) {
     els.train.style.left = `${START_X + pos * maxLeft}px`;
     els.trail.style.width = `${pos * maxLeft}px`;
 
-    // Корона лидеру — первый (index === 0)
     els.lane.classList.toggle("is-leader", index === 0);
   });
 
@@ -580,7 +577,6 @@ window.addEventListener("load", async () => {
   if (controlSection) controlSection.hidden = false;
   if (roomBadge) roomBadge.textContent = "Комната: game";
 
-  // Синхронизируем CSS-переменные с JS-константами
   if (raceTrack) {
     raceTrack.style.setProperty("--start-x", START_X + "px");
     raceTrack.style.setProperty("--finish-offset", FINISH_X_OFFSET + "px");
@@ -600,7 +596,6 @@ window.addEventListener("load", async () => {
 
       renderPanel(data);
 
-      // Таймер гонки + финальные 5 секунд
       if (pjRaceTimer && data.status === "racing") {
         const tl = Math.max(0, Math.round(data.timeLeft || 60));
         pjRaceTimer.textContent = tl;

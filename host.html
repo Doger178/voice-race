@@ -209,61 +209,32 @@
       /* overflow: hidden удалён — иначе флажки над линиями будут обрезаны */
     }
 
-    /* === СТАРТОВАЯ ЛИНИЯ + ФЛАЖОК === */
-    #startLine{
-      position:absolute;
-      left:var(--start-x, 200px);
-      top:0; bottom:0;
-      width:3px;
-      background:#ffffff;
-      box-shadow:0 0 12px rgba(255,255,255,.8);
-      z-index:2;
-      pointer-events:none;
-    }
-     #startLine::before{
-      content:"";
-      position:absolute;
-      top:-36px;
-      left:50%;
-      transform:translateX(-50%);
-      width:30px;
-      height:36px;
-      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 24'%3E%3Crect x='4' y='0' width='2' height='24' fill='%23dddddd' rx='1'/%3E%3Cpolygon points='6,0 16,5 6,10' fill='%23e94560'/%3E%3C/svg%3E");
-      background-size:contain;
-      background-repeat:no-repeat;
-      background-position:center;
-      pointer-events:none;
-      z-index:6;
+       /* === ФЛАЖКИ СТАРТА И ФИНИША (палочка строго по центру линии) === */
+    #startLine::before,
+    #finishLine::before{
+      content: "";
+      position: absolute;
+      top: -40px;
+      left: 0;
+      right: 0;
+      margin: 0 auto;
+      width: 32px;
+      height: 40px;
+      background-size: contain;
+      background-repeat: no-repeat;
+      background-position: center bottom;
+      pointer-events: none;
+      z-index: 6;
     }
 
-    /* === ЛИНИЯ ФИНИША + ФЛАЖОК === */
-    #finishLine{
-      position:absolute;
-      right:0; top:0; bottom:0;
-      width:10px;
-      background:repeating-linear-gradient(
-        90deg,
-        #ffd60a 0px, #ffd60a 5px,
-        #111 5px, #111 10px
-      );
-      box-shadow:0 0 18px rgba(255,214,10,.8);
-      z-index:2;
-      pointer-events:none;
+    /* Стартовый флажок: красный, развевается влево */
+    #startLine::before{
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 40'%3E%3Crect x='15' y='0' width='2' height='40' fill='%23dddddd' rx='1'/%3E%3Cpolygon points='15,3 3,9 15,15' fill='%23e94560'/%3E%3C/svg%3E");
     }
-     #finishLine::before{
-      content:"";
-      position:absolute;
-      top:-36px;
-      left:50%;
-      transform:translateX(-50%);
-      width:30px;
-      height:36px;
-      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 24'%3E%3Crect x='4' y='0' width='2' height='24' fill='%23dddddd' rx='1'/%3E%3Crect x='6' y='0' width='10' height='10' fill='%23000000'/%3E%3Crect x='6' y='0' width='5' height='5' fill='%23ffffff'/%3E%3Crect x='11' y='5' width='5' height='5' fill='%23ffffff'/%3E%3C/svg%3E");
-      background-size:contain;
-      background-repeat:no-repeat;
-      background-position:center;
-      pointer-events:none;
-      z-index:6;
+
+    /* Финишный флажок: шахматный, развевается влево */
+    #finishLine::before{
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 40'%3E%3Crect x='15' y='0' width='2' height='40' fill='%23dddddd' rx='1'/%3E%3Crect x='3' y='2' width='12' height='12' fill='%23000'/%3E%3Crect x='3' y='2' width='6' height='6' fill='%23fff'/%3E%3Crect x='9' y='8' width='6' height='6' fill='%23fff'/%3E%3C/svg%3E");
     }
     /* === МЕТКИ ПРОГРЕССА === */
     .track-marker{

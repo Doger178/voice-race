@@ -3,16 +3,24 @@
 <head>
   <meta charset="UTF-8">
   <title>Голосовая гонка · Ведущий</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Russo+One&display=swap" rel="stylesheet">
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
     [hidden]{display:none !important}
 
-    body{font-family:Arial,sans-serif;background:#1a1a2e;color:#eee;padding:20px}
+    body{font-family:'Montserrat', Arial, sans-serif;background:#1a1a2e;color:#eee;padding:20px}
+
+    /* Russo One — заголовки */
+    h1, h2 {
+      font-family:'Russo One', Arial, sans-serif;
+    }
 
     header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
     h1{font-size:2rem; margin:0;}
     #control{margin-top:15px; display:flex; gap:10px; flex-wrap:wrap;}
-    button{padding:.6rem 1.4rem; border:none; border-radius:8px; cursor:pointer; font-weight:bold;}
+    button{padding:.6rem 1.4rem; border:none; border-radius:8px; cursor:pointer; font-weight:bold; font-family:'Montserrat', Arial, sans-serif;}
     .primary{background:#e94560; color:white;}
     .secondary{background:#0f3460; color:white;}
     #btnProjector.projector-open{

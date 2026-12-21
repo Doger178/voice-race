@@ -90,6 +90,21 @@
       letter-spacing:2px;
       z-index:5;
       pointer-events:none;
+      transition:all .2s;
+    }
+    /* Финальные 5 секунд: красный, крупнее, пульсирует */
+    #pjRaceTimer.final-spurt{
+      color:#e94560;
+      background:rgba(233,69,96,.2);
+      border:2px solid #e94560;
+      font-size:1.5rem;
+      padding:5px 18px;
+      box-shadow:0 0 20px rgba(233,69,96,.7);
+      animation:pulseTimer 0.5s infinite;
+    }
+    @keyframes pulseTimer {
+      0%, 100% { transform: translateX(-50%) scale(1); }
+      50%      { transform: translateX(-50%) scale(1.15); }
     }
 
     #raceTrack{
@@ -99,7 +114,7 @@
       margin-top:20px;
     }
 
-    /* === СТАРТОВАЯ ЛИНИЯ (белая, без надписи) === */
+    /* === СТАРТОВАЯ ЛИНИЯ === */
     #startLine{
       position:absolute;
       left:var(--start-x, 200px);
@@ -133,15 +148,43 @@
       font-size:1.6rem;
     }
 
+    /* === МЕТКИ ПРОГРЕССА 25/50/75% === */
+    .track-marker{
+      position:absolute;
+      top:0; bottom:0;
+      width:1px;
+      background:rgba(255,255,255,.18);
+      z-index:1;
+      pointer-events:none;
+    }
+    .track-marker::before{
+      content:attr(data-label);
+      position:absolute;
+      top:4px; left:4px;
+      font-size:.75rem;
+      color:rgba(255,255,255,.45);
+      font-weight:bold;
+      white-space:nowrap;
+    }
+    .track-marker[data-pct="0.25"]{
+      left: calc(var(--start-x, 200px) + (100% - var(--start-x, 200px) - var(--finish-offset, 40px)) * 0.25);
+    }
+    .track-marker[data-pct="0.5"]{
+      left: calc(var(--start-x, 200px) + (100% - var(--start-x, 200px) - var(--finish-offset, 40px)) * 0.5);
+    }
+    .track-marker[data-pct="0.75"]{
+      left: calc(var(--start-x, 200px) + (100% - var(--start-x, 200px) - var(--finish-offset, 40px)) * 0.75);
+    }
+
     /* === ЛЕЙН === */
     .lane{
       position:absolute; left:0; right:0; height:40px;
       display:flex; align-items:center;
-      border-bottom:1px solid rgba(255,255,255,.08);
+      border-bottom:1px dashed rgba(255,255,255,.10);
       transition:top .5s ease-out;
     }
 
-    /* === ЦВЕТНОЙ СЛЕД ПРОЙДЕННОГО ПУТИ === */
+    /* === ЦВЕТНОЙ СЛЕД === */
     .player-trail{
       position:absolute;
       top:50%;
@@ -157,7 +200,7 @@
       will-change:width;
     }
 
-    /* === ГОНЩИК: эмодзи впереди, ник позади === */
+    /* === ГОНЩИК === */
     .player-train{
       position:absolute;
       left:0;
@@ -175,15 +218,33 @@
       font-size:1.8rem;
       width:36px; height:36px;
       display:flex; align-items:center; justify-content:center;
+      animation: bobbing 1.2s ease-in-out infinite;
+    }
+    /* Боббинг: псевдоэлемент сдвигает эмодзи по вертикали */
+    @keyframes bobbing {
+      0%, 100% { transform: translateY(-50%); }
+      50%      { transform: translateY(calc(-50% - 3px)); }
     }
 
-    /* === ПЛАШКА НИКА: непрозрачная, цвет задаёт JS === */
+    /* === КОРОНА ЛИДЕРУ === */
+    .lane.is-leader .player-emoji::before{
+      content:"👑";
+      position:absolute;
+      top:-22px;
+      left:50%;
+      transform:translateX(-50%);
+      font-size:1.2rem;
+      pointer-events:none;
+      z-index:5;
+    }
+
+    /* === ПЛАШКА НИКА === */
     .player-name{
       position:absolute;
       right:0; top:0;
       transform:translateY(-50%);
       margin-right:8px;
-      background:#1a1a2e;                     /* фолбэк до JS-раскраски */
+      background:#1a1a2e;
       color:white;
       padding:4px 10px;
       border-radius:15px;
@@ -195,7 +256,7 @@
       max-width:180px;
       overflow:hidden;
       text-overflow:ellipsis;
-      border:2px solid rgba(255,255,255,.25); /* фолбэк до JS-раскраски */
+      border:2px solid rgba(255,255,255,.25);
       box-shadow:0 2px 8px rgba(0,0,0,.6);
     }
 
@@ -205,6 +266,37 @@
       padding:6px 14px; border-radius:8px;
       font-size:1rem; font-weight:bold; z-index:4;
     }
+
+    /* === МИНИ-ЛИДЕРБОРД === */
+    #raceLeaderboard{
+      position:absolute;
+      top:50px; left:15px;
+      background:rgba(0,0,0,.7);
+      border-radius:10px;
+      padding:10px 14px;
+      font-size:.9rem;
+      min-width:230px;
+      z-index:4;
+      text-align:left;
+      border:1px solid rgba(255,255,255,.15);
+      pointer-events:none;
+    }
+    #raceLeaderboard .lb-row{
+      display:flex; align-items:center; gap:8px;
+      padding:3px 0;
+    }
+    #raceLeaderboard .lb-place{
+      font-weight:bold; min-width:26px;
+      color:rgba(255,255,255,.7);
+    }
+    #raceLeaderboard .lb-place.place-1{ color:#ffd60a; }
+    #raceLeaderboard .lb-place.place-2{ color:#c0c0c0; }
+    #raceLeaderboard .lb-place.place-3{ color:#cd7f32; }
+    #raceLeaderboard .lb-emoji{ font-size:1.3rem; }
+    #raceLeaderboard .lb-nick{
+      flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    }
+    #raceLeaderboard .lb-pct{ color:#4cc9f0; font-weight:bold; }
 
     /* === РЕЗУЛЬТАТЫ === */
     #pjResults h1{font-size:3rem; margin-bottom:20px;}
@@ -277,9 +369,13 @@
 
   <div id="pjRace" hidden>
     <div id="pjRaceTimer">60</div>
+    <div id="raceLeaderboard" hidden></div>
     <div id="raceTrack">
       <div id="startLine"></div>
       <div id="finishLine"></div>
+      <div class="track-marker" data-pct="0.25" data-label="25%"></div>
+      <div class="track-marker" data-pct="0.5" data-label="50%"></div>
+      <div class="track-marker" data-pct="0.75" data-label="75%"></div>
       <div id="raceHint" hidden></div>
     </div>
   </div>

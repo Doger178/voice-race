@@ -12,6 +12,7 @@
     [hidden]{display:none !important}
     body{font-family:'Montserrat', Arial, sans-serif;background:#1a1a2e;color:#eee;text-align:center;padding:20px}
 
+    /* Russo One — заголовки, таймер, отсчёт, крупные сообщения */
     h1, h2,
     #countdownLabel,
     #countdownNum,
@@ -28,28 +29,62 @@
     #micLevel{height:10px; background:rgba(0,255,0,0.3); margin-top:20px; border-radius:5px; width:0%;}
     #status{margin-top:20px; font-size:1.2rem; min-height:30px;}
 
+    /* === Экран выбора эмодзи: полноэкранный, без скролла === */
     #emojiScreen{
-      position:fixed; inset:0;
-      display:flex; flex-direction:column; align-items:center;
-      padding:15px; gap:10px; background:#1a1a2e;
-      z-index:10; box-sizing:border-box;
+      position:fixed;
+      inset:0;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      padding:15px;
+      gap:10px;
+      background:#1a1a2e;
+      z-index:10;
+      box-sizing:border-box;
     }
-    #emojiScreen h2{flex-shrink:0; margin:0; font-size:1.2rem; text-align:center;}
+    #emojiScreen h2{
+      flex-shrink:0;
+      margin:0;
+      font-size:1.2rem;
+      text-align:center;
+    }
     #emojiGrid{
-      flex:1 1 auto; width:100%; max-width:600px; margin:0;
-      display:grid; grid-template-columns:repeat(8, 1fr);
-      grid-auto-rows:min-content; gap:4px; overflow:hidden;
-      min-height:0; align-content:start;
+      flex:1 1 auto;
+      width:100%;
+      max-width:600px;
+      margin:0;
+      display:grid;
+      grid-template-columns:repeat(8, 1fr);
+      grid-auto-rows:min-content;
+      gap:4px;
+      overflow:hidden;
+      min-height:0;
+      align-content:start;
     }
     .emoji-btn{
       font-size:clamp(1.1rem, 4.5vw, 1.7rem);
-      padding:0; aspect-ratio:1; border-radius:8px;
-      display:flex; align-items:center; justify-content:center;
-      background:rgba(255,255,255,0.1); border:none; cursor:pointer;
-      transition:transform .2s; line-height:1; min-width:0; color:#eee;
+      padding:0;
+      aspect-ratio:1;
+      border-radius:8px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      background:rgba(255,255,255,0.1);
+      border:none;
+      cursor:pointer;
+      transition:transform .2s;
+      line-height:1;
+      min-width:0;
+      color:#eee;
     }
-    .emoji-btn.selected{border:3px solid #e94560; transform:scale(1.08);}
-    #btnReady{flex-shrink:0; align-self:center;}
+    .emoji-btn.selected{
+      border:3px solid #e94560;
+      transform:scale(1.08);
+    }
+    #btnReady{
+      flex-shrink:0;
+      align-self:center;
+    }
 
     @media (max-width: 340px) {
       #emojiGrid { grid-template-columns: repeat(7, 1fr); }
@@ -84,10 +119,14 @@
       font-size:1.1rem; font-weight:bold;
       color:#ffd60a;
       background:rgba(0,0,0,.75);
-      padding:3px 14px; border-radius:20px;
-      letter-spacing:2px; z-index:100; pointer-events:none;
+      padding:3px 14px;
+      border-radius:20px;
+      letter-spacing:2px;
+      z-index:100;
+      pointer-events:none;
       transition:all .2s;
     }
+    /* Финальные 10 секунд — пульсация */
     #raceTimer.final-spurt{
       color:#e94560;
       background:rgba(233,69,96,.2);
@@ -102,7 +141,11 @@
       50%      { transform: translateX(-50%) scale(1.15); }
     }
 
-    #countdownMsg{margin:20px auto; max-width:500px;}
+    /* === Обратный отсчёт у игрока === */
+    #countdownMsg{
+      margin:20px auto;
+      max-width:500px;
+    }
     #countdownLabel{
       font-size:1.5rem; color:#ffd60a; font-weight:bold;
       letter-spacing:3px; margin-bottom:10px;
@@ -119,6 +162,7 @@
       100% { transform: scale(1);    opacity:.9; }
     }
 
+    /* === Экран финиша === */
     #finishMsg h2{font-size:2.2rem; margin-bottom:10px;}
     #finishNickLine{
       display:flex; align-items:center; justify-content:center;
@@ -222,7 +266,7 @@ let audioCtx = null;
 let currentStatus = "lobby";
 let statusUnsub = null;
 
-// ✅ Для локального таймера
+// Для локального таймера — момент старта гонки
 let raceStartedAtPlayer = null;
 
 const roomRef = ref(db, "rooms/game");
@@ -322,17 +366,25 @@ function listenRoomStatus() {
     if (!data) return;
 
     const players = data.players || {};
+    const newStatus = data.status;
 
-    // ✅ Сохраняем raceStartedAt и статус для локального таймера
-    currentStatus = data.status;
-    raceStartedAtPlayer = (data.status === "racing" && data.raceStartedAt) ? data.raceStartedAt : null;
+    // ✅ Для локального таймера — обновляем ДО любых ранних return
+    raceStartedAtPlayer = (newStatus === "racing" && data.raceStartedAt)
+      ? data.raceStartedAt
+      : null;
 
+    // ✅ Число отсчёта обновляется каждую секунду, даже пока статус не сменился
+    if (newStatus === "countdown") {
+      updateCountdownDisplay(data.countdown || 0);
+    }
+
+    // ✅ Таймер гонки (видимость и fallback для старых данных)
     const raceTimerEl = document.getElementById("raceTimer");
     if (raceTimerEl) {
-      if (data.status === "racing") {
+      if (newStatus === "racing") {
         raceTimerEl.hidden = false;
         if (!data.raceStartedAt) {
-          // Fallback для старых данных
+          // Fallback, если raceStartedAt не записан (старая база)
           const tl = Math.max(0, Math.round(data.timeLeft || RACE_DURATION));
           raceTimerEl.textContent = tl;
           raceTimerEl.classList.toggle("final-spurt", tl <= 10 && tl > 0);
@@ -372,19 +424,10 @@ function listenRoomStatus() {
       return;
     }
 
-    const newStatus = data.status;
+    // Статус не изменился — UI уже в нужном состоянии
+    if (newStatus === currentStatus) return;
 
-    if (newStatus === "countdown") {
-      updateCountdownDisplay(data.countdown || 0);
-    }
-
-    if (newStatus === currentStatus) {
-      currentStatus = newStatus;
-      return;
-    }
-    const prevStatus = currentStatus;  // <-- временно
-    currentStatus = newStatus;
-
+    // === UI-ПЕРЕКЛЮЧЕНИЯ ПРИ СМЕНЕ СТАТУСА ===
     if (newStatus === "countdown") {
       document.getElementById("countdownMsg").hidden = false;
       document.getElementById("raceMsg").hidden = true;
@@ -423,7 +466,6 @@ function listenRoomStatus() {
       document.getElementById("pageTitle").hidden = true;
       document.getElementById("gameTitle").hidden = true;
       document.getElementById("micLevel").hidden = true;
-      raceStartedAtPlayer = null;
     } else if (newStatus === "lobby") {
       document.getElementById("raceMsg").hidden = true;
       document.getElementById("raceSubMsg").hidden = true;
@@ -433,12 +475,13 @@ function listenRoomStatus() {
       document.getElementById("gameTitle").hidden = false;
       document.getElementById("gameTitle").textContent = "Ожидание старта...";
       document.getElementById("micLevel").hidden = false;
-      raceStartedAtPlayer = null;
     }
+
+    currentStatus = newStatus;
   });
 }
 
-// === ✅ ЛОКАЛЬНЫЙ ТАЙМЕР (не зависит от Firebase-обновлений) ===
+// === ЛОКАЛЬНЫЙ ТАЙМЕР (не зависит от обновлений Firebase) ===
 setInterval(() => {
   if (currentStatus !== "racing") return;
   if (!raceStartedAtPlayer) return;

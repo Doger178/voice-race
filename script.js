@@ -62,15 +62,18 @@ function safeOnClick(btn, handler, label) {
   };
 }
 
-// === ОТКРЫТИЕ ПРОЕКТОРА ===
+// === ОТКРЫТИЕ / ЗАКРЫТИЕ ПРОЕКТОРА (toggle) ===
 async function openProjector() {
-  // Если уже открыт — фокус
+  // Уже открыт — закрываем
   if (projectorWindow && !projectorWindow.closed) {
-    projectorWindow.focus();
+    projectorWindow.close();
+    projectorWindow = null;
+    updateProjectorButton();
+    console.log('[host] Проектор закрыт');
     return;
   }
 
-  // 1. Пытаемся найти второй экран
+  // Ищем второй экран
   let screenX = null, screenY = null;
   let screenW = 1920, screenH = 1080;
   let secondFound = false;
@@ -95,17 +98,15 @@ async function openProjector() {
     console.log('[host] Screen Details недоступен:', e);
   }
 
-  // 2. Fallback — если система явно «расширенная», ставим на правый край
   if (!secondFound && window.screen && window.screen.isExtended) {
     screenX = window.screen.width;
     screenY = 0;
     screenW = window.screen.width;
     screenH = window.screen.height;
     secondFound = true;
-    console.log('[host] Multi-screen (fallback), позиция:', screenX, screenY);
+    console.log('[host] Multi-screen (fallback):', screenX, screenY);
   }
 
-  // 3. Формируем features
   const features = [`width=${screenW}`, `height=${screenH}`];
   if (secondFound) {
     features.push(`left=${screenX}`, `top=${screenY}`);
@@ -131,7 +132,7 @@ function updateProjectorButton() {
   btnProjector.classList.toggle("projector-open", isOpen);
 }
 
-// Периодически обновляем состояние кнопки (на случай закрытия окна)
+// Обновляем состояние кнопки раз в 2 сек (на случай, если окно закрыли крестиком)
 setInterval(updateProjectorButton, 2000);
 
 safeOnClick(btnProjector, openProjector, "Проектор");

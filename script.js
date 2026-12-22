@@ -29,6 +29,7 @@ const btnProjector = el("btnProjector");
 const btnStart     = el("btnStart");
 const btnReset     = el("btnReset");
 const btnNewRound  = el("btnNewRound");
+const btnAddBot    = el("btnAddBot");
 const roomBadge    = el("roomBadge");
 const roundStatus  = el("roundStatus");
 const timerEl      = el("timer");
@@ -40,6 +41,10 @@ const controlSection = el("control");
 const COUNTDOWN_FROM = 5;
 const RACE_DURATION = 60;
 
+// Боты
+const BOT_EMOJIS = ["🐻","🦊","🐼","🐯","🦁","🐸","🐷","🐮","🐔","🐶"];
+const BOT_NAMES  = ["Вася","Петя","Маша","Катя","Дима","Оля","Коля","Соня","Лёша","Таня"];
+
 // === СОСТОЯНИЕ ===
 let gameInterval = null;
 let countdownTimer = null;
@@ -47,6 +52,12 @@ let isGameRunning = false;
 let currentStatus = "lobby";
 let unsub = null;
 let projectorWindow = null;
+
+// Боты
+const botIds = new Set();           // ID ботов в этой сессии
+const botSpeeds = new Map();        // id → скорость (0.005..0.02 за секунду)
+let botInterval = null;
+let botCounter = 0;
 
 // === ПРИВЯЗКА КНОПОК ===
 function safeOnClick(btn, handler, label) {
@@ -128,7 +139,85 @@ function updateProjectorButton() {
 
 setInterval(updateProjectorButton, 2000);
 
+// === БОТЫ ===
+function generateBotId() {
+  return "bot_" + Date.now().toString(36) + "_" + Math.random().toString(36).substr(2, 4);
+}
+
+async function addBot() {
+  if (currentStatus !== "lobby") {
+    alert("Ботов можно добавлять только в лобби");
+    return;
+  }
+
+  const id = generateBotId();
+  botCounter++;
+  const nick = `Бот ${BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)]} #${botCounter}`;
+  const emoji = BOT_EMOJIS[Math.floor(Math.random() * BOT_EMOJIS.length)];
+  const speed = 0.005 + Math.random() * 0.015;   // 0.005 .. 0.02 за секунду
+
+  await set(ref(db, `rooms/${ROOM_ID}/players/${id}`), {
+    nick: nick,
+    emoji: emoji,
+    pos: 0,
+    online: true,
+    isBot: true
+  });
+
+  botIds.add(id);
+  botSpeeds.set(id, speed);
+  console.log(`[host] Бот добавлен: ${nick} ${emoji} (speed ${speed.toFixed(3)})`);
+}
+
+function startBotTick() {
+  if (botInterval) return;
+
+  botInterval = setInterval(async () => {
+    if (currentStatus !== "racing") return;
+
+    for (const id of botIds) {
+      const speed = botSpeeds.get(id) || 0.01;
+
+      // 15% шанс «молчания» в эту секунду
+      if (Math.random() < 0.15) continue;
+
+      try {
+        const snap = await new Promise((resolve) => {
+          onValue(ref(db, `rooms/${ROOM_ID}/players/${id}`), resolve, { onlyOnce: true });
+        });
+        const p = snap.val();
+
+        if (!p) {
+          // Бота удалили из базы — забываем
+          botIds.delete(id);
+          botSpeeds.delete(id);
+          continue;
+        }
+
+        const newPos = Math.min((p.pos || 0) + speed, 1);
+        await set(ref(db, `rooms/${ROOM_ID}/players/${id}/pos`), newPos);
+      } catch (e) {
+        console.warn(`[host] Ошибка обновления бота ${id}:`, e);
+      }
+    }
+  }, 1000);
+}
+
+function stopBotTick() {
+  if (botInterval) {
+    clearInterval(botInterval);
+    botInterval = null;
+  }
+}
+
+function clearBotIds() {
+  botIds.clear();
+  botSpeeds.clear();
+}
+
+// === КНОПКИ ===
 safeOnClick(btnProjector, openProjector, "Проектор");
+safeOnClick(btnAddBot, addBot, "Тест-бот");
 safeOnClick(btnReset, async () => { clearGameIntervals(); await resetRoom(true); }, "Сброс");
 safeOnClick(btnNewRound, async () => { clearGameIntervals(); await resetRoom(false); }, "Новый раунд");
 safeOnClick(btnStart, async () => { await startRace(); }, "Старт");
@@ -174,7 +263,7 @@ async function startRace() {
     data.status = "countdown";
     data.countdown = COUNTDOWN_FROM;
     data.timeLeft = RACE_DURATION;
-    data.raceStartedAt = null;  // установится, когда countdown дойдёт до 0
+    data.raceStartedAt = null;
     data.results = [];
     Object.keys(data.players || {}).forEach(k => {
       if (data.players[k]) data.players[k].pos = 0;
@@ -195,7 +284,6 @@ function startCountdown() {
       r.countdown = Math.max(0, (r.countdown || 0) - 1);
       if (r.countdown === 0) {
         r.status = "racing";
-        // ✅ Фиксируем момент старта гонки
         r.raceStartedAt = Date.now();
       }
       return r;
@@ -206,6 +294,12 @@ function startCountdown() {
 
 async function resetRoom(clearPlayers = false) {
   clearCountdownInterval();
+
+  if (clearPlayers) {
+    // Сброс — удаляем всех, включая ботов
+    clearBotIds();
+    botCounter = 0;
+  }
 
   await runTransaction(roomRef(), (r) => {
     if (!r) {
@@ -237,8 +331,9 @@ function renderPanel(room) {
     playerList.innerHTML = "";
     Object.entries(players).forEach(([id, p]) => {
       if (!p) return;
+      const botBadge = p.isBot ? ' <span style="opacity:.5; font-size:.8em;">🤖</span>' : '';
       const li = document.createElement("li");
-      li.innerHTML = `<span>${p.nick}</span><span class="${p.online ? 'online' : 'offline'}">${p.online ? "🟢" : "⚪"}</span>`;
+      li.innerHTML = `<span>${p.nick}${botBadge}</span><span class="${p.online ? 'online' : 'offline'}">${p.online ? "🟢" : "⚪"}</span>`;
       playerList.appendChild(li);
     });
   }
@@ -249,7 +344,6 @@ function renderPanel(room) {
       || "ЛОББИ";
   }
 
-  // Таймер на панели — тоже по wall-clock
   if (timerEl) {
     if (room.status === "racing" && room.raceStartedAt) {
       const tl = Math.max(0, RACE_DURATION - Math.floor((Date.now() - room.raceStartedAt) / 1000));
@@ -265,7 +359,7 @@ function renderPanel(room) {
   }
 }
 
-// === ЛОГИКА ГОНКИ (wall-clock, не боится троттлинга) ===
+// === ЛОГИКА ГОНКИ (wall-clock) ===
 function startGameLogic() {
   if (isGameRunning) return;
   isGameRunning = true;
@@ -275,7 +369,6 @@ function startGameLogic() {
   const tick = async () => {
     if (!isGameRunning) return;
 
-    // Первый тик — читаем raceStartedAt из Firebase
     if (raceStartedAt === null) {
       try {
         const snap = await new Promise((resolve) => {
@@ -285,14 +378,11 @@ function startGameLogic() {
         if (d && d.raceStartedAt) {
           raceStartedAt = d.raceStartedAt;
         } else if (d && typeof d.timeLeft === "number") {
-          // Fallback: вывести из timeLeft
           raceStartedAt = Date.now() - (RACE_DURATION - d.timeLeft) * 1000;
         } else {
           raceStartedAt = Date.now();
         }
-        console.log('[host] raceStartedAt =', raceStartedAt);
       } catch (e) {
-        console.warn('[host] Не удалось прочитать raceStartedAt:', e);
         raceStartedAt = Date.now();
       }
     }
@@ -301,7 +391,6 @@ function startGameLogic() {
     const secondsPassed = Math.floor(elapsedMs / 1000);
     const newTimeLeft = Math.min(RACE_DURATION, Math.max(0, RACE_DURATION - secondsPassed));
 
-    // Обновляем timeLeft в Firebase (для совместимости и для старых клиентов)
     runTransaction(roomRef(), (r) => {
       if (!r) return r;
       r.timeLeft = newTimeLeft;
@@ -322,8 +411,7 @@ async function endGameByTime() {
 
   await runTransaction(roomRef(), (r) => {
     if (!r) return r;
-    if (r.status !== "racing") return r;  // защита от повторного вызова
-
+    if (r.status !== "racing") return r;
     r.status = "finished";
 
     const sorted = Object.values(r.players || {})
@@ -347,10 +435,30 @@ window.addEventListener("load", async () => {
     console.error("[host] Не удалось создать комнату:", e);
   }
 
+  // Запускаем фоновый тик ботов (он сам проверяет статус)
+  startBotTick();
+
   try {
     unsub = onValue(roomRef(), (snap) => {
       const data = snap.val() || { status: "lobby", countdown: 0, players: {}, timeLeft: RACE_DURATION };
       currentStatus = data.status;
+
+      // Восстановление списка ботов из базы (например, после перезагрузки страницы)
+      const players = data.players || {};
+      Object.entries(players).forEach(([id, p]) => {
+        if (p && p.isBot && !botIds.has(id)) {
+          botIds.add(id);
+          if (!botSpeeds.has(id)) {
+            botSpeeds.set(id, 0.005 + Math.random() * 0.015);
+          }
+          // Подстрахуемся счётчиком — чтобы новые боты не совпадали по имени
+          const m = /#(\d+)$/.exec(p.nick || "");
+          if (m) {
+            const n = parseInt(m[1], 10);
+            if (n > botCounter) botCounter = n;
+          }
+        }
+      });
 
       renderPanel(data);
 
@@ -375,4 +483,5 @@ window.addEventListener("load", async () => {
 window.addEventListener("beforeunload", () => {
   if (unsub) { try { unsub(); } catch (_) {} }
   clearGameIntervals();
+  stopBotTick();
 });

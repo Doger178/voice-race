@@ -59,6 +59,10 @@ let raceRenderScheduled = false;
 let raceStartedAtLocal = null;
 let lastAutoEndAttempt = 0;
 
+// ✅ Стабильное назначение дорожек
+const laneAssignments = new Map();   // playerId → laneIndex
+let nextLaneIndex = 0;
+
 // === УТИЛИТЫ ===
 function declOfNum(n, forms) {
   n = Math.abs(n) % 100;
@@ -242,6 +246,7 @@ function createLaneElements(playerId) {
   return { lane, train, trail, name, emoji };
 }
 
+// Лидерборд — сортирует по позиции (это остаётся)
 function updateLeaderboard(topPlayers) {
   if (!topPlayers || topPlayers.length === 0) {
     raceLeaderboard.hidden = true;
@@ -273,21 +278,37 @@ function updateLeaderboard(topPlayers) {
 }
 
 function renderRace(players) {
-  const sorted = Object.entries(players || {})
+  // Все активные игроки, стабильно отсортированные по id (не по позиции!)
+  const all = Object.entries(players || {})
     .filter(([, p]) => p && p.online && p.emoji)
-    .sort(([, a], [, b]) => (b.pos || 0) - (a.pos || 0))
-    .map(([id, p]) => ({ id, ...p }));
+    .map(([id, p]) => ({ id, ...p }))
+    .sort((a, b) => a.id.localeCompare(b.id));
 
-  updateLeaderboard(sorted.slice(0, 5));
+  // Лидерборд — по-прежнему топ-5 по позиции
+  const sortedByPos = [...all].sort((a, b) => (b.pos || 0) - (a.pos || 0));
+  updateLeaderboard(sortedByPos.slice(0, 5));
 
   const trackH = raceTrack.clientHeight || FALLBACK_TRACK_H;
   const trackW = raceTrack.clientWidth || FALLBACK_TRACK_W;
-
   const maxLanes = Math.max(1, Math.floor(trackH / LANE_HEIGHT));
-  const visible = sorted.slice(0, maxLanes);
-  const hiddenCount = sorted.length - visible.length;
-  const visibleIds = new Set(visible.map(p => p.id));
 
+  // ✅ Назначаем дорожки НОВЫМ игрокам (в стабильном порядке id).
+  //    Уже назначенным — не меняем.
+  for (const p of all) {
+    if (!laneAssignments.has(p.id) && nextLaneIndex < maxLanes) {
+      laneAssignments.set(p.id, nextLaneIndex++);
+    }
+  }
+
+  // Игроки с назначенной дорожкой — в порядке дорожек
+  const withLane = all
+    .filter(p => laneAssignments.has(p.id))
+    .sort((a, b) => laneAssignments.get(a.id) - laneAssignments.get(b.id));
+
+  const hiddenCount = all.length - withLane.length;
+
+  // Удаляем дорожки, которых больше нет в списке видимых
+  const visibleIds = new Set(withLane.map(p => p.id));
   playerElements.forEach((els, id) => {
     if (!visibleIds.has(id)) {
       els.lane.remove();
@@ -297,8 +318,10 @@ function renderRace(players) {
 
   const maxLeft = Math.max(100, trackW - START_X - FINISH_X_OFFSET);
 
-  visible.forEach((player, index) => {
+  withLane.forEach((player) => {
+    const laneIndex = laneAssignments.get(player.id);
     let els = playerElements.get(player.id);
+
     if (!els) {
       els = createLaneElements(player.id);
       els.lane.style.transition = "none";
@@ -306,7 +329,7 @@ function renderRace(players) {
       els.trail.style.transition = "none";
 
       const pos = Math.min(player.pos || 0, 1);
-      els.lane.style.top = `${index * LANE_HEIGHT}px`;
+      els.lane.style.top = `${laneIndex * LANE_HEIGHT}px`;
       els.train.style.left = `${START_X + pos * maxLeft}px`;
       els.trail.style.width = `${pos * maxLeft}px`;
 
@@ -322,10 +345,10 @@ function renderRace(players) {
     const pos = Math.min(player.pos || 0, 1);
     els.name.textContent = player.nick;
     els.emoji.textContent = player.emoji;
-    els.lane.style.top = `${index * LANE_HEIGHT}px`;
+    // ✅ Дорожка (`top`) НЕ обновляется — закреплена при первом назначении
     els.train.style.left = `${START_X + pos * maxLeft}px`;
     els.trail.style.width = `${pos * maxLeft}px`;
-    els.lane.classList.toggle("is-leader", index === 0);
+    // ❌ Корона лидеру больше не выставляется
   });
 
   if (hiddenCount > 0) {
@@ -356,7 +379,6 @@ onValue(roomRef, (snap) => {
   currentStatus = data.status;
 
   if (data.status === "racing") {
-    // ✅ Сохраняем момент старта (если есть)
     if (data.raceStartedAt) {
       raceStartedAtLocal = data.raceStartedAt;
     }
@@ -369,6 +391,9 @@ onValue(roomRef, (snap) => {
     renderLobbyList(data.players);
   } else if (data.status === "countdown") {
     raceStartedAtLocal = null;
+    // ✅ Очищаем прежние назначения дорожек — новый забег начнётся с чистого листа
+    laneAssignments.clear();
+    nextLaneIndex = 0;
     setView("countdown");
     updateCountdownDisplay(data.countdown || 0);
   } else if (data.status === "finished") {
@@ -378,7 +403,7 @@ onValue(roomRef, (snap) => {
   }
 });
 
-// === ✅ ЛОКАЛЬНЫЙ ТАЙМЕР (не зависит от Firebase-обновлений) ===
+// === ЛОКАЛЬНЫЙ ТАЙМЕР ===
 setInterval(() => {
   if (currentStatus !== "racing") return;
   if (!raceStartedAtLocal) return;
@@ -389,7 +414,7 @@ setInterval(() => {
   pjRaceTimer.textContent = tl;
   pjRaceTimer.classList.toggle("final-spurt", tl <= 10 && tl > 0);
 
-  // ✅ Если host заморожен и не завершил гонку — завершаем сами
+  // Если host заморожен — завершаем гонку сами
   if (tl <= 0 && Date.now() - lastAutoEndAttempt > 5000) {
     lastAutoEndAttempt = Date.now();
     console.log('[projector] Auto-ending race (host may be throttled)');

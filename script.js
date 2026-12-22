@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
-import { getDatabase, ref, set, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+import { getDatabase, ref, set, get, update, onValue } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
 
 window.addEventListener("error", (e) => {
   console.error("[host] JS error:", e.message, "→", e.filename, ":", e.lineno);
@@ -54,8 +54,8 @@ let unsub = null;
 let projectorWindow = null;
 
 // Боты
-const botIds = new Set();           // ID ботов в этой сессии
-const botSpeeds = new Map();        // id → скорость (0.005..0.02 за секунду)
+const botIds = new Set();
+const botSpeeds = new Map();
 let botInterval = null;
 let botCounter = 0;
 
@@ -154,7 +154,7 @@ async function addBot() {
   botCounter++;
   const nick = `Бот ${BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)]} #${botCounter}`;
   const emoji = BOT_EMOJIS[Math.floor(Math.random() * BOT_EMOJIS.length)];
-  const speed = 0.005 + Math.random() * 0.015;   // 0.005 .. 0.02 за секунду
+  const speed = 0.005 + Math.random() * 0.015;
 
   await set(ref(db, `rooms/${ROOM_ID}/players/${id}`), {
     nick: nick,
@@ -178,17 +178,13 @@ function startBotTick() {
     for (const id of botIds) {
       const speed = botSpeeds.get(id) || 0.01;
 
-      // 15% шанс «молчания» в эту секунду
       if (Math.random() < 0.15) continue;
 
       try {
-        const snap = await new Promise((resolve) => {
-          onValue(ref(db, `rooms/${ROOM_ID}/players/${id}`), resolve, { onlyOnce: true });
-        });
+        const snap = await get(ref(db, `rooms/${ROOM_ID}/players/${id}`));
         const p = snap.val();
 
         if (!p) {
-          // Бота удалили из базы — забываем
           botIds.delete(id);
           botSpeeds.delete(id);
           continue;
@@ -241,36 +237,31 @@ async function createRoom() {
     timeLeft: RACE_DURATION,
     raceStartedAt: null,
     players: {},
-    results: []
+    results: null
   });
 }
 
 // === СТАРТ ГОНКИ ===
+// Используем update (а не transaction), чтобы не конфликтовать с параллельными записями
 async function startRace() {
   clearGameIntervals();
 
-  await runTransaction(roomRef(), (data) => {
-    if (!data) {
-      return {
-        status: "countdown",
-        countdown: COUNTDOWN_FROM,
-        timeLeft: RACE_DURATION,
-        raceStartedAt: null,
-        players: {},
-        results: []
-      };
-    }
-    data.status = "countdown";
-    data.countdown = COUNTDOWN_FROM;
-    data.timeLeft = RACE_DURATION;
-    data.raceStartedAt = null;
-    data.results = [];
-    Object.keys(data.players || {}).forEach(k => {
-      if (data.players[k]) data.players[k].pos = 0;
-    });
-    return data;
+  const snap = await get(roomRef());
+  const data = snap.val() || {};
+
+  const updates = {
+    status: "countdown",
+    countdown: COUNTDOWN_FROM,
+    timeLeft: RACE_DURATION,
+    raceStartedAt: null,
+    results: null
+  };
+
+  Object.keys(data.players || {}).forEach(k => {
+    if (data.players[k]) updates[`players/${k}/pos`] = 0;
   });
 
+  await update(roomRef(), updates);
   startCountdown();
   console.log("[host] Отсчёт запущен");
 }
@@ -278,17 +269,28 @@ async function startRace() {
 function startCountdown() {
   clearCountdownInterval();
   countdownTimer = setInterval(async () => {
-    let canceled = false;
-    await runTransaction(roomRef(), (r) => {
-      if (!r || r.status !== "countdown") { canceled = true; return r; }
-      r.countdown = Math.max(0, (r.countdown || 0) - 1);
-      if (r.countdown === 0) {
-        r.status = "racing";
-        r.raceStartedAt = Date.now();
+    try {
+      const snap = await get(roomRef());
+      const r = snap.val();
+      if (!r || r.status !== "countdown") {
+        clearCountdownInterval();
+        return;
       }
-      return r;
-    });
-    if (canceled) clearCountdownInterval();
+
+      const next = Math.max(0, (r.countdown || 0) - 1);
+      if (next === 0) {
+        await update(roomRef(), {
+          countdown: 0,
+          status: "racing",
+          raceStartedAt: Date.now()
+        });
+        clearCountdownInterval();
+      } else {
+        await update(roomRef(), { countdown: next });
+      }
+    } catch (e) {
+      console.error("[host] Ошибка отсчёта:", e);
+    }
   }, 1000);
 }
 
@@ -296,29 +298,39 @@ async function resetRoom(clearPlayers = false) {
   clearCountdownInterval();
 
   if (clearPlayers) {
-    // Сброс — удаляем всех, включая ботов
     clearBotIds();
     botCounter = 0;
-  }
+    // Полная перезапись узла — атомарно, без чтения
+    await set(roomRef(), {
+      status: "lobby",
+      countdown: 0,
+      timeLeft: RACE_DURATION,
+      raceStartedAt: null,
+      players: {},
+      results: null
+    });
+  } else {
+    // Новый раунд: сбрасываем только нужные поля, остальных не трогаем
+    const snap = await get(roomRef());
+    const data = snap.val() || {};
 
-  await runTransaction(roomRef(), (r) => {
-    if (!r) {
-      return { status: "lobby", countdown: 0, timeLeft: RACE_DURATION, raceStartedAt: null, players: {}, results: [] };
-    }
-    r.status = "lobby";
-    r.countdown = 0;
-    r.timeLeft = RACE_DURATION;
-    r.raceStartedAt = null;
-    r.results = [];
-    if (clearPlayers) {
-      r.players = {};
-    } else {
-      Object.keys(r.players || {}).forEach(k => {
-        if (r.players[k]) { r.players[k].pos = 0; r.players[k].online = true; }
-      });
-    }
-    return r;
-  });
+    const updates = {
+      status: "lobby",
+      countdown: 0,
+      timeLeft: RACE_DURATION,
+      raceStartedAt: null,
+      results: null
+    };
+
+    Object.keys(data.players || {}).forEach(k => {
+      if (data.players[k]) {
+        updates[`players/${k}/pos`] = 0;
+        updates[`players/${k}/online`] = true;
+      }
+    });
+
+    await update(roomRef(), updates);
+  }
 }
 
 // === ПАНЕЛЬ ВЕДУЩЕГО ===
@@ -371,9 +383,7 @@ function startGameLogic() {
 
     if (raceStartedAt === null) {
       try {
-        const snap = await new Promise((resolve) => {
-          onValue(roomRef(), resolve, { onlyOnce: true });
-        });
+        const snap = await get(roomRef());
         const d = snap.val();
         if (d && d.raceStartedAt) {
           raceStartedAt = d.raceStartedAt;
@@ -391,11 +401,11 @@ function startGameLogic() {
     const secondsPassed = Math.floor(elapsedMs / 1000);
     const newTimeLeft = Math.min(RACE_DURATION, Math.max(0, RACE_DURATION - secondsPassed));
 
-    runTransaction(roomRef(), (r) => {
-      if (!r) return r;
-      r.timeLeft = newTimeLeft;
-      return r;
-    });
+    try {
+      await update(roomRef(), { timeLeft: newTimeLeft });
+    } catch (e) {
+      console.warn("[host] Ошибка обновления timeLeft:", e);
+    }
 
     if (secondsPassed >= RACE_DURATION) {
       await endGameByTime();
@@ -407,20 +417,22 @@ function startGameLogic() {
 }
 
 async function endGameByTime() {
-  clearGameIntervals();
+  try {
+    const snap = await get(roomRef());
+    const data = snap.val();
+    if (!data || data.status !== "racing") return;
 
-  await runTransaction(roomRef(), (r) => {
-    if (!r) return r;
-    if (r.status !== "racing") return r;
-    r.status = "finished";
-
-    const sorted = Object.values(r.players || {})
+    const sorted = Object.values(data.players || {})
       .filter(p => p && p.online)
       .sort((a, b) => (b.pos || 0) - (a.pos || 0));
 
-    r.results = sorted.map(p => ({ nick: p.nick, emoji: p.emoji }));
-    return r;
-  });
+    const results = sorted.map(p => ({ nick: p.nick, emoji: p.emoji }));
+
+    await update(roomRef(), { status: "finished", results: results });
+    console.log("[host] Гонка завершена");
+  } catch (e) {
+    console.error("[host] Ошибка завершения гонки:", e);
+  }
 }
 
 // === ПОДПИСКА ===
@@ -435,7 +447,6 @@ window.addEventListener("load", async () => {
     console.error("[host] Не удалось создать комнату:", e);
   }
 
-  // Запускаем фоновый тик ботов (он сам проверяет статус)
   startBotTick();
 
   try {
@@ -443,7 +454,7 @@ window.addEventListener("load", async () => {
       const data = snap.val() || { status: "lobby", countdown: 0, players: {}, timeLeft: RACE_DURATION };
       currentStatus = data.status;
 
-      // Восстановление списка ботов из базы (например, после перезагрузки страницы)
+      // Восстановление списка ботов
       const players = data.players || {};
       Object.entries(players).forEach(([id, p]) => {
         if (p && p.isBot && !botIds.has(id)) {
@@ -451,7 +462,6 @@ window.addEventListener("load", async () => {
           if (!botSpeeds.has(id)) {
             botSpeeds.set(id, 0.005 + Math.random() * 0.015);
           }
-          // Подстрахуемся счётчиком — чтобы новые боты не совпадали по имени
           const m = /#(\d+)$/.exec(p.nick || "");
           if (m) {
             const n = parseInt(m[1], 10);
@@ -465,7 +475,7 @@ window.addEventListener("load", async () => {
       if (data.status === "countdown") {
         if (!countdownTimer && (data.countdown || 0) > 0) {
           startCountdown();
-          console.log("[host] Отсчёт восстановлен после обновления");
+          console.log("[host] Отсчёт восстановлен");
         }
       } else if (data.status === "racing") {
         clearCountdownInterval();

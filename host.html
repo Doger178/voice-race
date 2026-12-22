@@ -12,9 +12,7 @@
 
     body{font-family:'Montserrat', Arial, sans-serif;background:#1a1a2e;color:#eee;padding:20px}
 
-    h1, h2 {
-      font-family:'Russo One', Arial, sans-serif;
-    }
+    h1, h2 { font-family:'Russo One', Arial, sans-serif; }
 
     header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
     h1{font-size:2rem; margin:0;}
@@ -23,10 +21,8 @@
     .primary{background:#e94560; color:white;}
     .secondary{background:#0f3460; color:white;}
 
-    /* Активный проектор — ярко-зелёная кнопка */
     #btnProjector.projector-open{
-      background:#2ecc71;
-      color:#0d1b2a;
+      background:#2ecc71; color:#0d1b2a;
       box-shadow:0 0 18px rgba(46,204,113,.9), 0 0 36px rgba(46,204,113,.5);
     }
 
@@ -46,6 +42,7 @@
 <section id="control" hidden>
   <button id="btnProjector" class="secondary">Проектор</button>
   <button id="btnStart" class="primary" disabled>Старт</button>
+  <button id="btnNextStage" class="primary" hidden>Полуфинал</button>
   <button id="btnReset" class="secondary">Сброс</button>
   <button id="btnNewRound" class="secondary">Новый раунд</button>
   <button id="btnAddBot" class="secondary">+ Тест-бот</button>
